@@ -155,8 +155,9 @@ class AiUsageRepository(BaseRepository[AiUsageDTO]):
 
         A caller may repeat an ``X-Request-ID``, so the number of calls behind one ID
         has no bound. The latest rows are the ones to keep: a row is written when its
-        call ends, which puts a parent after its children, so cutting off the oldest
-        rows never separates a call from a parent that was recorded.
+        call ends, which normally puts a parent after its children, so cutting off the
+        oldest rows leaves the parents in. The exception is a child that outlives its
+        parent, such as a background task: its parent's row is older and can be cut.
         """
         of_request = AiUsageModel.request_id == request_id
         async with self.database.session() as session:

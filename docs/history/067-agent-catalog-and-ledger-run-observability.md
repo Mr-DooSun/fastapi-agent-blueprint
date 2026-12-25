@@ -195,8 +195,10 @@ The owner approved #453 for execution and confirmed every open default as propos
     cannot tell a repeated ID from one request that made several runs.
   - For the same reason nothing bounds the number of calls behind one ID, so the page
     reads the latest 500 and states the total. It keeps the latest because a row is
-    written when its call ends: a parent is stored after its children, so leaving out
-    the oldest rows never hides a recorded parent from a call that is shown.
+    written when its call ends: a parent is normally stored after its children, so
+    leaving out the oldest rows leaves the parents in. The exception is a child that
+    outlives its parent, such as a background task. If the limit cuts off its parent,
+    the child is shown at the top level as "parent missing".
   - `/admin/agents` links a run to its tree only for an operator who also holds
     `ai_usage`; for the others the link would only lead back to the dashboard.
 - **Evidence limits.** Decision 2 is implemented by #454, Decisions 3–4 by #455 and

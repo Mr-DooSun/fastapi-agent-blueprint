@@ -164,7 +164,7 @@ def _configure_agents_page(page_configs: list[BaseAdminPage], admin_container) -
     if ai_usage is None:
         agents.runs_provider = agents.call_tree_path = None
     else:
-        from src.ai_usage.interface.admin.configs.ai_usage_admin_config import (
+        from src.ai_usage.interface.admin.pages.ai_usage_rendering import (
             call_tree_path,
         )
 

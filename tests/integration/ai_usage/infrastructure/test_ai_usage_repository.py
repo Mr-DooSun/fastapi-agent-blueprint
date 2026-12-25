@@ -186,6 +186,6 @@ async def test_calls_of_a_request_keep_the_latest_and_count_them_all(test_db):
     first_run = [("tree-1", 0, "ok"), ("tree-1-a", 1, "ok"), ("tree-1-b", 1, "ok")]
     second_run = [("tree-2", 0, "ok"), ("tree-2-a", 1, "ok"), ("tree-2-b", 1, "ok")]
     assert shape(whole) == first_run + second_run
-    # The oldest row goes first, and that is a child: no call loses its parent.
+    # The oldest row is cut first. Here that is a child, so no call loses its parent.
     assert shape(cut) == [first_run[0], first_run[2], *second_run]
     assert whole.total_calls == cut.total_calls == 6

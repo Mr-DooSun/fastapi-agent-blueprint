@@ -26,9 +26,11 @@ from src.ai_usage.domain.dtos.ai_usage_dto import (  # noqa: E402
 )
 from src.ai_usage.interface.admin.configs.ai_usage_admin_config import (  # noqa: E402
     ai_usage_admin_page,
-    call_tree_path,
 )
 from src.ai_usage.interface.admin.pages import ai_usage_page  # noqa: E402
+from src.ai_usage.interface.admin.pages.ai_usage_rendering import (  # noqa: E402
+    call_tree_path,
+)
 from tests.factories.ai_usage_factory import make_ai_usage_dto  # noqa: E402
 
 _HOSTILE_ID = '<img src=x onerror=alert(1)>/../a?b=1&c#d%2F"é'
