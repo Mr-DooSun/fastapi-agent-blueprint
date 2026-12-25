@@ -161,7 +161,15 @@ def _configure_agents_page(page_configs: list[BaseAdminPage], admin_container) -
     agents.page_configs = page_configs
 
     ai_usage = getattr(admin_container, "ai_usage_container", None)
-    agents.runs_provider = ai_usage.ai_usage_service if ai_usage else None
+    if ai_usage is None:
+        agents.runs_provider = agents.call_tree_path = None
+    else:
+        from src.ai_usage.interface.admin.configs.ai_usage_admin_config import (
+            call_tree_path,
+        )
+
+        agents.runs_provider = ai_usage.ai_usage_service
+        agents.call_tree_path = call_tree_path
 
     agents.sample_runs = {}
     research = getattr(admin_container, "research_assistant_container", None)

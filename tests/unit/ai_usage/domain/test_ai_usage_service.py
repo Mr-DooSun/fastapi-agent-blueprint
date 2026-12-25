@@ -33,6 +33,15 @@ class MockAiUsageRepository(FakeRepositoryBase[AiUsageDTO]):
     async def select_recent_top_level_calls(self, *, limit):
         return [make_ai_usage_dto() for _ in range(limit)]
 
+    async def select_calls_by_request_id(self, *, request_id, limit):
+        calls = [
+            make_ai_usage_dto(id=2, call_id="parent", request_id=request_id),
+            make_ai_usage_dto(
+                id=1, call_id="child", parent_call_id="parent", request_id=request_id
+            ),
+        ]
+        return calls[:limit], len(calls)
+
     async def select_usage_summary(self, **kwargs):
         return AiUsageSummaryDTO(
             call_count=1,
@@ -122,3 +131,15 @@ async def test_get_recent_top_level_calls_passes_the_limit():
     calls = await service.get_recent_top_level_calls(limit=3)
 
     assert len(calls) == 3
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("limit, shown", [(5, ["parent", "child"]), (1, ["parent"])])
+async def test_get_request_call_tree_reports_calls_left_out(limit, shown):
+    service = AiUsageService(ai_usage_repository=MockAiUsageRepository())
+
+    tree = await service.get_request_call_tree(request_id="req-9", limit=limit)
+
+    assert [node.call.call_id for node in tree.nodes] == shown
+    assert {node.call.request_id for node in tree.nodes} == {"req-9"}
+    assert tree.total_calls == 2

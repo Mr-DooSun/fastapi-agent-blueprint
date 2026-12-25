@@ -2,7 +2,7 @@
 
 Bootstrap wiring, the real workflow on the stub model, the ledger and the audit
 log. A click carries no HTTP request, so this also shows that the rows of one run
-can be found by ``request_id``, which the call tree (#457) relies on.
+can be found by ``request_id`` and form the call tree the page links to (#457).
 """
 
 from __future__ import annotations
@@ -62,14 +62,19 @@ async def test_rows_of_one_run_share_a_request_id_with_its_audit_entry(monkeypat
     assert latest.request_id != previous.request_id
 
     ledger = app.state.container.ai_usage_container.ai_usage_service()
-    calls, _ = await ledger.get_usage_logs(page=1, page_size=100)
-    tree = [call for call in calls if call.request_id == latest.request_id]
-    assert {(call.agent_name, call.parent_call_id) for call in tree} == {
-        ("research_assistant", None),
-        ("classification", latest.call_id),
-        ("docs_answer", latest.call_id),
-        ("research_summary", latest.call_id),
-    }
+    tree = await ledger.get_request_call_tree(request_id=latest.request_id, limit=100)
+    assert [
+        (n.call.agent_name, n.depth, n.call.parent_call_id) for n in tree.nodes
+    ] == [
+        ("research_assistant", 0, None),
+        ("classification", 1, latest.call_id),
+        ("docs_answer", 1, latest.call_id),
+        ("research_summary", 1, latest.call_id),
+    ]
+    assert agents.call_tree_path is not None
+    assert agents.call_tree_path(latest.request_id) == (
+        f"/admin/ai_usage/request/{latest.request_id}"
+    )
 
     entries, _ = await get_audit_repository().list_filtered(
         AuditLogFilter(actions=(AdminAction.AGENT_SAMPLE_RUN,)), page=1, page_size=2

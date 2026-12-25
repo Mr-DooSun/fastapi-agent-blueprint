@@ -148,6 +148,33 @@ class AiUsageRepository(BaseRepository[AiUsageDTO]):
                 for data in result.scalars().all()
             ]
 
+    async def select_calls_by_request_id(
+        self, *, request_id: str, limit: int
+    ) -> tuple[list[AiUsageDTO], int]:
+        """The latest ``limit`` calls of one request, and how many it has.
+
+        A caller may repeat an ``X-Request-ID``, so the number of calls behind one ID
+        has no bound. The latest rows are the ones to keep: a row is written when its
+        call ends, which puts a parent after its children, so cutting off the oldest
+        rows never separates a call from a parent that was recorded.
+        """
+        of_request = AiUsageModel.request_id == request_id
+        async with self.database.session() as session:
+            result = await session.execute(
+                select(AiUsageModel)
+                .where(of_request)
+                .order_by(AiUsageModel.id.desc())
+                .limit(limit)
+            )
+            calls = [
+                AiUsageDTO.model_validate(data, from_attributes=True)
+                for data in result.scalars().all()
+            ]
+            count_result = await session.execute(
+                select(func.count()).select_from(AiUsageModel).where(of_request)
+            )
+            return calls, count_result.scalar_one()
+
     async def select_usage_summary(
         self,
         *,

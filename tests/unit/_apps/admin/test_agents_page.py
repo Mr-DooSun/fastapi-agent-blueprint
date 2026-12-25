@@ -228,8 +228,53 @@ async def test_recent_runs_send_only_what_identifies_a_run(monkeypatch, client):
     assert row["agent"] == "classification"
     assert row["request_id"] == "req-1"
     assert runs.limits == [10]
-    # No row action exists yet, so no selection control either.
+    # A run is opened by its request ID, not by selecting its row.
     assert "rowSelection" not in grid.options
+
+
+@pytest.mark.parametrize(
+    "permissions, wired, linked",
+    [
+        (("agents",), True, False),
+        (("agents", "ai_usage"), True, True),
+        (("agents", "ai_usage"), False, False),
+    ],
+)
+async def test_runs_link_to_the_call_tree_only_for_who_can_open_it(
+    monkeypatch, client, permissions, wired, linked
+):
+    _sign_in(monkeypatch, *permissions)
+    monkeypatch.setattr(agents, "runs_provider", lambda: _Runs([make_ai_usage_dto()]))
+    monkeypatch.setattr(
+        agents, "call_tree_path", (lambda rid: f"/tree/{rid}") if wired else None
+    )
+
+    await _open(client)
+
+    (grid,) = _of(client, ui.aggrid)
+    styled = [c["field"] for c in grid.options["columnDefs"] if "cellClassRules" in c]
+    assert styled == (["request_id"] if linked else [])
+    clickable = [
+        listener
+        for listener in grid._event_listeners.values()  # noqa: SLF001
+        if listener.type == "cellClicked"
+    ]
+    assert bool(clickable) is linked
+
+
+async def test_run_without_a_request_id_shows_a_dash_instead_of_a_link(
+    monkeypatch, client
+):
+    runs = _Runs([make_ai_usage_dto(request_id=None)])
+    monkeypatch.setattr(agents, "runs_provider", lambda: runs)
+
+    await _open(client)
+
+    (grid,) = _of(client, ui.aggrid)
+    # The empty value is what keeps the cell from being a link.
+    assert grid.options["rowData"][0]["request_id"] is None
+    (column,) = [c for c in grid.options["columnDefs"] if c["field"] == "request_id"]
+    assert column["valueFormatter"] == "value || '—'"
 
 
 async def test_unreadable_ledger_leaves_the_catalog(monkeypatch, client):

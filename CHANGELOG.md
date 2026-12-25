@@ -30,6 +30,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Call tree of one request in the admin (#457, ADR 067).
+  `/admin/ai_usage/request/{request_id}`, behind the existing `ai_usage` permission,
+  lists the agent calls of a request below the call that started them, with status,
+  tokens, duration and prompt version. A call whose parent was never recorded is shown
+  at the top level and marked, not dropped. The request ID in the AI Usage list, a link
+  on the AI Usage detail page and the request ID of each recent run on `/admin/agents`
+  lead there; on `/admin/agents` only for admins who also hold `ai_usage`. The page
+  shows the latest 500 calls and says how many there are. No migration, no new
+  permission.
 - Agent catalog in the admin (#456, ADR 067). `/admin/agents`, under Operations and
   gated by the new fixed permission key `agents`, lists every registered agent with
   its model (read from settings when the page renders), prompts and sub-agents, and
@@ -59,8 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so the calls of one request form a tree. `track_agent_usage` does this through a
   context variable; no call site changes, concurrent siblings share the parent, and
   top-level calls stay null. `GET /v1/usage` and `GET /v1/usage/{id}` return the new
-  `parentCallId`. Migration `0012_ai_usage_parent_call_id`. The admin does not show
-  it yet: the call-tree view is #457.
+  `parentCallId`. Migration `0012_ai_usage_parent_call_id`.
 
 - Self-hosted prompt store with admin editing (#451, ADR 066 Decision 5).
   `/admin/prompts`, under Operations and gated by the new fixed permission key

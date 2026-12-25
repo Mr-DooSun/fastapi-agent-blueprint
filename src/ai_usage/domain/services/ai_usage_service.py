@@ -6,6 +6,7 @@ from src._core.domain.services.base_service import BaseService
 from src._core.domain.value_objects.agent_usage_record import AgentUsageRecord
 from src.ai_usage.domain.dtos.ai_usage_dto import (
     AiUsageByOrgDTO,
+    AiUsageCallTreeDTO,
     AiUsageDTO,
     AiUsageSummaryDTO,
 )
@@ -15,6 +16,7 @@ from src.ai_usage.domain.exceptions.ai_usage_exceptions import (
 from src.ai_usage.domain.protocols.ai_usage_repository_protocol import (
     AiUsageRepositoryProtocol,
 )
+from src.ai_usage.domain.services.call_tree import build_call_tree
 from src.ai_usage.interface.server.schemas.ai_usage_schema import CreateAiUsageRequest
 
 
@@ -62,6 +64,15 @@ class AiUsageService(
         return await self._ai_usage_repository.select_recent_top_level_calls(
             limit=limit
         )
+
+    async def get_request_call_tree(
+        self, *, request_id: str, limit: int
+    ) -> AiUsageCallTreeDTO:
+        """The calls of one request as a tree, at most ``limit`` of them."""
+        calls, total = await self._ai_usage_repository.select_calls_by_request_id(
+            request_id=request_id, limit=limit
+        )
+        return AiUsageCallTreeDTO(nodes=build_call_tree(calls), total_calls=total)
 
     async def get_usage_summary(
         self,

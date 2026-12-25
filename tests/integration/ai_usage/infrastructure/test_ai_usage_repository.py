@@ -153,3 +153,39 @@ async def test_recent_top_level_calls_skip_sub_agent_calls(test_db):
     calls = await service.get_recent_top_level_calls(limit=2)
 
     assert [call.call_id for call in calls] == ["recent-3", "recent-2"]
+
+
+@pytest.mark.asyncio
+async def test_calls_of_a_request_keep_the_latest_and_count_them_all(test_db):
+    """Two runs share one ID, as when a client repeats its X-Request-ID."""
+    service = AiUsageService(ai_usage_repository=AiUsageRepository(database=test_db))
+
+    def track(call_id: str, request_id: str = "tree-req"):
+        return track_agent_usage(
+            call_id=call_id,
+            agent_name="tree",
+            model="gpt-test",
+            recorder=service,
+            request_id=request_id,
+        )
+
+    for run in ("tree-1", "tree-2"):
+        async with track(run):
+            for child in ("a", "b"):
+                async with track(f"{run}-{child}"):
+                    pass
+    async with track("tree-other", request_id="tree-req-2"):
+        pass
+
+    whole = await service.get_request_call_tree(request_id="tree-req", limit=10)
+    cut = await service.get_request_call_tree(request_id="tree-req", limit=5)
+
+    def shape(tree):
+        return [(n.call.call_id, n.depth, n.parent_link) for n in tree.nodes]
+
+    first_run = [("tree-1", 0, "ok"), ("tree-1-a", 1, "ok"), ("tree-1-b", 1, "ok")]
+    second_run = [("tree-2", 0, "ok"), ("tree-2-a", 1, "ok"), ("tree-2-b", 1, "ok")]
+    assert shape(whole) == first_run + second_run
+    # The oldest row goes first, and that is a child: no call loses its parent.
+    assert shape(cut) == [first_run[0], first_run[2], *second_run]
+    assert whole.total_calls == cut.total_calls == 6

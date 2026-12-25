@@ -185,9 +185,23 @@ The owner approved #453 for execution and confirmed every open default as propos
     each allows one.
   - The sample question is fixed in code. Free text would make the page a chat client
     that needs only a read permission.
-- **Evidence limits.** Decision 2 is implemented by #454, Decisions 3–4 by #455 and the
-  catalog half of Decision 5 by #456; the call tree is not implemented yet. Each ticket must attach its own verification: tests, a migration
-  safety scan, an e2e run whose call tree has at least three nodes, and admin
+- **How the call tree behaves (#457).**
+  - Every call read is shown once. A call whose parent is not among the calls of the
+    request goes to the top level and is marked "parent missing". Nothing in the
+    database prevents a link to itself or back to a descendant; such a loop is opened
+    at one of its calls, which is marked "parent loop".
+  - The page groups by `request_id`, and a client may send the same `X-Request-ID`
+    again. Separate runs then share one page as separate top-level calls. The ledger
+    cannot tell a repeated ID from one request that made several runs.
+  - For the same reason nothing bounds the number of calls behind one ID, so the page
+    reads the latest 500 and states the total. It keeps the latest because a row is
+    written when its call ends: a parent is stored after its children, so leaving out
+    the oldest rows never hides a recorded parent from a call that is shown.
+  - `/admin/agents` links a run to its tree only for an operator who also holds
+    `ai_usage`; for the others the link would only lead back to the dashboard.
+- **Evidence limits.** Decision 2 is implemented by #454, Decisions 3–4 by #455 and
+  Decision 5 by #456 and #457. Each ticket must attach its own verification: tests, a
+  migration safety scan, an e2e run whose call tree has at least three nodes, and admin
   screenshots light/dark × 1440/390.
 - **Revisit when:**
   - operators must change workflow structure without a deploy (C2 demand);
