@@ -11,6 +11,7 @@ from src._core.infrastructure.admin.layout import (
     button_loading,
     render_dark_mode_toggle,
 )
+from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
     AdminCredentialDisabledException,
@@ -90,7 +91,7 @@ def login_page(request: Request):
                     target = "/admin/"
             # Navigate only after loading state is cleared (button not yet torn down).
             if target:
-                ui.navigate.to(target)
+                navigate_to(target)
 
         # Both fields, not just the password one: with autofocus on username,
         # typing a name and pressing Enter was previously a no-op.

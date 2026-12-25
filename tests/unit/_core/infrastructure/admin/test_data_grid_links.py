@@ -13,7 +13,7 @@ from nicegui import ui  # noqa: E402
 
 from src._core.infrastructure.admin import components as c  # noqa: E402
 
-_LINKS = {"request_id": lambda value: f"/run/{value}"}
+_LINKS = {"request_id": lambda value: f"/admin/run/{value}"}
 _COLUMNS = [{"field": "id"}, {"field": "request_id"}]
 
 
@@ -47,14 +47,17 @@ def _click(grid: ui.aggrid, column: str, row: dict[str, Any]) -> None:
 
 def test_linked_cell_opens_its_own_route_and_the_rest_the_row(opened):
     grid = c.data_grid(
-        _COLUMNS, [], link_columns=_LINKS, row_click_to=lambda row: f"/row/{row['id']}"
+        _COLUMNS,
+        [],
+        link_columns=_LINKS,
+        row_click_to=lambda row: f"/admin/row/{row['id']}",
     )
 
     _click(grid, "request_id", {"id": 1, "request_id": "r"})
     _click(grid, "id", {"id": 1, "request_id": "r"})
     _click(grid, "request_id", {"id": 2, "request_id": None})
 
-    assert opened == ["/run/r", "/row/1", "/row/2"]
+    assert opened == ["/admin/run/r", "/admin/row/1", "/admin/row/2"]
 
 
 def test_without_a_row_route_only_a_linked_value_does_something(opened):
@@ -65,7 +68,7 @@ def test_without_a_row_route_only_a_linked_value_does_something(opened):
     assert opened == []
 
     _click(grid, "request_id", {"id": 1, "request_id": "r"})
-    assert opened == ["/run/r"]
+    assert opened == ["/admin/run/r"]
 
 
 def test_only_cells_with_a_value_look_like_links():

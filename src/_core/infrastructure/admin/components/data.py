@@ -12,6 +12,7 @@ from typing import Any
 
 from nicegui import ui
 
+from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses, AdminMetrics
 
 _SHARED_DEFAULT_COL_DEF: dict[str, Any] = {
@@ -167,9 +168,9 @@ def data_grid(
         def open_route(e: Any) -> None:
             cell_route = (link_columns or {}).get(e.args["colId"])
             if cell_route is not None and e.args["value"]:
-                ui.navigate.to(cell_route(e.args["value"]))
+                navigate_to(cell_route(e.args["value"]))
             elif row_click_to is not None:
-                ui.navigate.to(row_click_to(e.args["data"]))
+                navigate_to(row_click_to(e.args["data"]))
 
         grid.on("cellClicked", open_route, args=_CLICK_EVENT_ARGS)
     elif on_cell_click is not None:

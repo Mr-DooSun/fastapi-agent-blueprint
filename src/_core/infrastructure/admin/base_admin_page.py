@@ -14,6 +14,7 @@ from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.audit import AdminAction, AuditResult
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
 from src._core.infrastructure.admin.error_handler import AdminErrorHandler
+from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import EMPTY_DISPLAY, AdminMetrics
 
 if TYPE_CHECKING:
@@ -249,7 +250,7 @@ class BaseAdminPage:
         def _on_search(e) -> None:
             query = e.value.strip() if e.value else ""
             params = f"?search={query}" if query else ""
-            ui.navigate.to(f"/admin/{self.domain_name}{params}")
+            navigate_to(f"/admin/{self.domain_name}{params}")
 
         c.text_field(
             "Search",
@@ -302,8 +303,8 @@ class BaseAdminPage:
         c.pagination(
             current=pagination.current_page,
             total_pages=pagination.total_pages,
-            on_prev=lambda: ui.navigate.to(_build_page_url(pagination.previous_page)),
-            on_next=lambda: ui.navigate.to(_build_page_url(pagination.next_page)),
+            on_prev=lambda: navigate_to(_build_page_url(pagination.previous_page)),
+            on_next=lambda: navigate_to(_build_page_url(pagination.next_page)),
         )
 
     # ── Detail page hooks ──
@@ -383,12 +384,12 @@ class BaseAdminPage:
             ui.button(
                 link.label,
                 icon=link.icon,
-                on_click=partial(ui.navigate.to, link.path),
+                on_click=partial(navigate_to, link.path),
             ).props("flat")
 
     def _render_back_button(self) -> None:
         """Render back-to-list button (used in error paths)."""
         ui.button(
             "Back to list",
-            on_click=lambda: ui.navigate.to(f"/admin/{self.domain_name}"),
+            on_click=lambda: navigate_to(f"/admin/{self.domain_name}"),
         ).props("flat")

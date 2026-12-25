@@ -14,6 +14,7 @@ import re
 
 from nicegui import ui
 
+from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses
 
 # Correlation ids are short hex/uuid-ish tokens; reject anything else before
@@ -35,5 +36,5 @@ def error_page(rid: str = "") -> None:
             )
         ui.button(
             "Return to dashboard",
-            on_click=lambda: ui.navigate.to("/admin/"),
+            on_click=lambda: navigate_to("/admin/"),
         ).props("color=primary")

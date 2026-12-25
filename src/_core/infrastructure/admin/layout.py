@@ -10,6 +10,7 @@ from src._core.config import settings
 from src._core.infrastructure.admin.audit import AdminAction, AuditResult
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
 from src._core.infrastructure.admin.auth import AdminAuthProvider
+from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses
 from src.admin_identity.domain.dtos.admin_identity_dto import AdminSessionDTO
 
@@ -225,7 +226,7 @@ def _render_account_menu(username: str) -> None:
             ui.label(username).classes(f"lt-sm q-px-md q-py-sm {AdminClasses.MUTED}")
             ui.menu_item(
                 "Change Password",
-                lambda: ui.navigate.to("/admin/change-password"),
+                lambda: navigate_to("/admin/change-password"),
             )
 
 
@@ -259,7 +260,7 @@ def _nav_item(*, label: str, icon: str, target: str, active: bool) -> None:
     Carries a tooltip + ``aria-label`` so the item stays identifiable when the
     drawer collapses to the icon-only mini rail (the text label is hidden then).
     """
-    item = ui.item(on_click=lambda: ui.navigate.to(target))
+    item = ui.item(on_click=lambda: navigate_to(target))
     item.props(f'aria-label="{label}"').tooltip(label)
     if active:
         item.classes(AdminClasses.NAV_ACTIVE_ITEM)
@@ -342,4 +343,4 @@ async def _handle_logout() -> None:
         admin_username=app.storage.user.get("username") or "unknown",
     )
     AdminAuthProvider.logout()
-    ui.navigate.to("/admin/login")
+    navigate_to("/admin/login")

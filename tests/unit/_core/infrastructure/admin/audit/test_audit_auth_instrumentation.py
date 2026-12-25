@@ -59,9 +59,7 @@ def audit_recorder(monkeypatch):
     monkeypatch.setattr(
         admin_auth, "app", SimpleNamespace(storage=SimpleNamespace(user={}))
     )
-    monkeypatch.setattr(
-        admin_auth, "ui", SimpleNamespace(navigate=SimpleNamespace(to=lambda *_: None))
-    )
+    monkeypatch.setattr(admin_auth, "navigate_to", lambda *_: None)
     yield recorder
     # Restore unconfigured state for any subsequent tests.
     monkeypatch.setattr(audit_logger_module, "_audit_logger", None)

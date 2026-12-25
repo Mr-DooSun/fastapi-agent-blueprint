@@ -63,9 +63,8 @@ def admin_storage(monkeypatch):
     user_storage: dict = {}
     fake_app = SimpleNamespace(storage=SimpleNamespace(user=user_storage))
     fake_navigate = FakeNavigate()
-    fake_ui = SimpleNamespace(navigate=fake_navigate)
     monkeypatch.setattr(admin_auth, "app", fake_app)
-    monkeypatch.setattr(admin_auth, "ui", fake_ui)
+    monkeypatch.setattr(admin_auth, "navigate_to", fake_navigate.to)
     monkeypatch.setattr(admin_auth, "_admin_auth_provider", None)
     return user_storage, fake_navigate
 

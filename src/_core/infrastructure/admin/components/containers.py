@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 from nicegui import ui
 
+from src._core.infrastructure.admin.navigation import link, navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses
 
 
@@ -19,9 +20,7 @@ def card(*, clickable_to: str | None = None, classes: str = "") -> Iterator[ui.c
     """A themed card container. ``clickable_to`` makes the whole card navigate."""
     element = ui.card().classes(classes)
     if clickable_to is not None:
-        element.classes("cursor-pointer").on(
-            "click", lambda: ui.navigate.to(clickable_to)
-        )
+        element.classes("cursor-pointer").on("click", lambda: navigate_to(clickable_to))
     with element:
         yield element
 
@@ -61,7 +60,7 @@ def field_row(
     """
     with ui.row().classes("items-center q-py-xs") as row:
         ui.label(label).classes(AdminClasses.FIELD_LABEL)
-        value_label = ui.link(value, link_to) if link_to else ui.label(value)
+        value_label = link(value, link_to) if link_to else ui.label(value)
         value_label.classes("wrap-anywhere")
         if is_empty:
             value_label.classes(AdminClasses.EMPTY_VALUE)

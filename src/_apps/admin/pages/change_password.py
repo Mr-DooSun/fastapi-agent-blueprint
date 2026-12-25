@@ -14,6 +14,7 @@ from src._core.infrastructure.admin.error_handler import (
     admin_error_boundary,
 )
 from src._core.infrastructure.admin.layout import admin_layout, button_loading
+from src._core.infrastructure.admin.navigation import navigate_to
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
     AdminInvalidCredentialsException,
 )
@@ -102,7 +103,7 @@ async def change_password_page():
             )
             ui.notify("Password changed successfully", type="positive")
             AdminAuthProvider.logout()
-            ui.navigate.to("/admin/login")
+            navigate_to("/admin/login")
 
         change_btn = (
             ui.button("Change Password", on_click=do_change)
@@ -111,6 +112,6 @@ async def change_password_page():
         )
 
         if not is_forced:
-            ui.button("Cancel", on_click=lambda: ui.navigate.to("/admin/")).classes(
+            ui.button("Cancel", on_click=lambda: navigate_to("/admin/")).classes(
                 "full-width"
             ).props("flat")

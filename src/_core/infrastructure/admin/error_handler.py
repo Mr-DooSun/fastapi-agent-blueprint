@@ -34,6 +34,7 @@ from asgi_correlation_id import correlation_id
 from nicegui import app, ui
 
 from src._core.exceptions.base_exception import BaseCustomException
+from src._core.infrastructure.admin.navigation import navigate_to
 
 _logger = structlog.stdlib.get_logger(__name__)
 
@@ -107,7 +108,7 @@ class AdminErrorHandler:
         AdminErrorHandler.log_error(exc, context)
         if critical:
             rid = quote(correlation_id.get() or "", safe="")
-            ui.navigate.to(f"/admin/error?rid={rid}")
+            navigate_to(f"/admin/error?rid={rid}")
             return
         AdminErrorHandler.notify_error(exc, context)
 

@@ -19,7 +19,7 @@ See [target-operating-model §1](../target-operating-model.md) — `add-admin-pa
 - `src/user/interface/admin/configs/user_admin_config.py` — config pattern
 - `src/user/interface/admin/pages/user_page.py` — page route pattern
 - Admin Page Pattern: refer to `docs/ai/shared/project-dna.md` section 11
-- **Design system** (tokens + component builders + DO/DON'T): `docs/ai/shared/admin-design-system.md`. Custom (non-CRUD) pages MUST compose `admin.components` builders, not raw `ui.*`.
+- **Design system** (tokens + component builders + DO/DON'T): `docs/ai/shared/admin-design-system.md`. Custom (non-CRUD) pages MUST compose `admin.components` builders, not raw `ui.*`, and move between admin pages only with `navigate_to` / `link` from `src._core.infrastructure.admin.navigation` (design system § Navigation).
 
 ## Implementation Order
 
