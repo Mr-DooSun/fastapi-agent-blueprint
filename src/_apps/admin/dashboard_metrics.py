@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import structlog
 
@@ -107,6 +107,7 @@ class DashboardMetrics:
     domain_counts: list[DomainCount]
     growth: list[DomainGrowth]
     ai_usage: AiUsageMetrics
+    window: tuple[date, ...] = ()
 
     @property
     def growth_by_day(self) -> list[DailyCount]:
@@ -120,12 +121,20 @@ class DashboardMetrics:
 
         Domains whose read failed contribute nothing rather than zero — see
         ``DomainGrowth.available``.
+
+        Every day of ``window`` is present, zero where no domain has rows: the
+        repository omits empty days (see ``DailyCount``), and a category axis
+        would otherwise draw the neighbours as if they were consecutive. A window
+        with no rows at all stays empty, so the page draws no chart.
         """
         totals: dict[date, int] = {}
         for domain in self.growth:
             for point in domain.points or []:
                 totals[point.day] = totals.get(point.day, 0) + point.count
-        return [DailyCount(day=day, count=totals[day]) for day in sorted(totals)]
+        if not totals:
+            return []
+        days = sorted(totals.keys() | set(self.window))
+        return [DailyCount(day=day, count=totals.get(day, 0)) for day in days]
 
     @property
     def has_any_data(self) -> bool:
@@ -145,12 +154,17 @@ class DashboardMetrics:
 def window_start(now: datetime | None = None) -> datetime:
     """Lower bound for the growth/usage window.
 
-    Naive on purpose: every timestamp column in-tree is naive ``DateTime``, and
-    ``BaseRepository.count_datas_by_day`` deliberately does not coerce. ``now`` is
-    injectable so tests do not depend on the wall clock.
+    Midnight of the first of ``GROWTH_WINDOW_DAYS`` calendar days, today
+    included, so the counts and the chart's bars cover the same days.
+
+    Naive UTC on purpose: every timestamp column in-tree is a naive ``DateTime``
+    holding UTC, and ``BaseRepository.count_datas_by_day`` deliberately does not
+    coerce. A local clock would put "today" on another date than the rows.
+    ``now`` is injectable so tests do not depend on the wall clock.
     """
-    base = now or datetime.now()
-    return base - timedelta(days=GROWTH_WINDOW_DAYS)
+    base = now or datetime.now(UTC).replace(tzinfo=None)
+    first_day = base - timedelta(days=GROWTH_WINDOW_DAYS - 1)
+    return first_day.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 async def _count_for(config: BaseAdminPage) -> DomainCount:
@@ -281,4 +295,8 @@ async def collect_dashboard_metrics(
         domain_counts=list(counts),
         growth=list(growth),
         ai_usage=ai_usage,
+        window=tuple(
+            since.date() + timedelta(days=offset)
+            for offset in range(GROWTH_WINDOW_DAYS)
+        ),
     )
