@@ -25,7 +25,7 @@ from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from importlib.util import find_spec
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 from uuid import uuid4
 
 import structlog
@@ -45,7 +45,10 @@ from src._core.infrastructure.admin.error_handler import (
 from src._core.infrastructure.admin.layout import admin_layout, button_loading
 from src._core.infrastructure.admin.theme import EMPTY_DISPLAY, AdminClasses
 from src._core.infrastructure.agent.registry import AgentSpec, registered_agents
-from src.ai_usage.domain.dtos.ai_usage_dto import AiUsageDTO
+
+if TYPE_CHECKING:
+    # Types only: a fork without the ledger domain keeps the catalog.
+    from src.ai_usage.domain.dtos.ai_usage_dto import AiUsageDTO
 
 _PAGE_KEY = "agents"
 _RECENT_RUNS_LIMIT = 10

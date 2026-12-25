@@ -8,7 +8,7 @@
 > Derivable facts link to their source; preserve non-derivable policy and durable invariants.
 > Historical examples: [pre-lightweighting snapshot](../../history/archive/harness-context/project-dna.md).
 >
-> Last synced: 2026-12-26 via #456
+> Last synced: 2026-12-26 via #455
 
 ## Section Index
 §0 Project Scale and Design Philosophy |

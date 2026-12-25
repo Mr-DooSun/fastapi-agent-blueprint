@@ -385,7 +385,8 @@ async def test_overlapping_clicks_run_once(client, audit, toasts):
 
     first = asyncio.create_task(click())
     await asyncio.sleep(0)
-    await click()
+    # Without the guard this click would wait for the release below, forever.
+    await asyncio.wait_for(click(), timeout=5)
     assert toasts == ["A sample run of flow is already in progress."]
 
     release.set()
