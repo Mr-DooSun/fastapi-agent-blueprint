@@ -134,3 +134,22 @@ async def test_nested_calls_persist_and_read_back_their_parent(test_db):
         "linkage-root": None,
         "linkage-child": "linkage-root",
     }
+
+
+@pytest.mark.asyncio
+async def test_recent_top_level_calls_skip_sub_agent_calls(test_db):
+    service = AiUsageService(ai_usage_repository=AiUsageRepository(database=test_db))
+
+    def track(call_id: str):
+        return track_agent_usage(
+            call_id=call_id, agent_name="recent", model="gpt-test", recorder=service
+        )
+
+    for run in ("recent-1", "recent-2", "recent-3"):
+        async with track(run):
+            async with track(f"{run}-child"):
+                pass
+
+    calls = await service.get_recent_top_level_calls(limit=2)
+
+    assert [call.call_id for call in calls] == ["recent-3", "recent-2"]

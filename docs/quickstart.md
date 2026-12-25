@@ -98,6 +98,11 @@ sqlite3 -header -column quickstart.db \
   "SELECT agent_name, call_id, parent_call_id, status FROM ai_usage_log ORDER BY id DESC LIMIT 4"
 ```
 
+The admin shows the same workflow: open **Agents** (`/admin/agents`) for its diagram
+and latest runs, and press **Run sample** to run it once without a token. Sign in with
+an admin that holds the `agents` permission: the one the setup wizard creates, or
+`demoadmin` / `demoadmin123` from `make demo`.
+
 ## What does `quickstart` actually configure?
 
 `make quickstart` loads [`_env/quickstart.env`](../_env/quickstart.env.example)

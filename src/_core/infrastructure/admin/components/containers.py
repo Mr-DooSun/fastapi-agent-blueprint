@@ -50,15 +50,19 @@ def stat_card(label: str, value: str | int, *, icon: str | None = None) -> ui.ca
     return element
 
 
-def field_row(label: str, value: str, *, is_empty: bool = False) -> ui.row:
+def field_row(
+    label: str, value: str, *, is_empty: bool = False, link_to: str | None = None
+) -> ui.row:
     """One label/value detail row. ``value`` is pre-formatted by the caller.
 
     The value may break anywhere: an unbroken string (a URL) would otherwise set
-    the row's minimum width and push the page past the viewport.
+    the row's minimum width and push the page past the viewport. ``link_to`` makes
+    the value a link to another page.
     """
     with ui.row().classes("items-center q-py-xs") as row:
         ui.label(label).classes(AdminClasses.FIELD_LABEL)
-        value_label = ui.label(value).classes("wrap-anywhere")
+        value_label = ui.link(value, link_to) if link_to else ui.label(value)
+        value_label.classes("wrap-anywhere")
         if is_empty:
             value_label.classes(AdminClasses.EMPTY_VALUE)
     return row

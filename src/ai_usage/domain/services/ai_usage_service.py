@@ -58,6 +58,11 @@ class AiUsageService(
             end_at=end_at,
         )
 
+    async def get_recent_top_level_calls(self, *, limit: int) -> list[AiUsageDTO]:
+        return await self._ai_usage_repository.select_recent_top_level_calls(
+            limit=limit
+        )
+
     async def get_usage_summary(
         self,
         *,

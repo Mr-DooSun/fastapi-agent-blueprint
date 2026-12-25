@@ -122,6 +122,11 @@ in the caller; builders only render what they are given.
 > `.admin-grid .ag-cell/.ag-row/.ag-header-cell` to `visibility: visible`
 > (the zero-specificity `:where()` rule cannot win). Keep this when touching grid CSS.
 
+> **Mermaid diagrams.** `ui.mermaid(...).classes(AdminClasses.DIAGRAM)` recolours the
+> SVG from the theme tokens, so it follows the light/dark toggle. Do not change its
+> font: Mermaid sizes each box to its own font, and another one cuts the labels off.
+> Only code-defined text may go into the source.
+
 ## Component catalog
 
 Import surface: `from src._core.infrastructure.admin import components as c`.
@@ -132,11 +137,11 @@ Import surface: `from src._core.infrastructure.admin import components as c`.
 | `c.card(*, clickable_to=, classes=)` | context mgr | A themed card; `clickable_to` makes the whole card navigate |
 | `c.section(title=)` | context mgr | A titled content section |
 | `c.stat_card(label, value, *, icon=)` | leaf | Metric tile (caption + value). Carries a minimum width (`--admin-stat-card-min-width`): a card sizes to its own content, so a row of them came out 88 / 64 / 62px wide and read as unrelated boxes rather than one row of metrics (#380) |
-| `c.field_row(label, value, *, is_empty=)` | leaf | One label/value detail row (value pre-formatted) |
+| `c.field_row(label, value, *, is_empty=, link_to=)` | leaf | One label/value detail row (value pre-formatted); `link_to` makes the value a link to another page |
 | `c.text_field / textarea_field / number_field / select_field` | leaf | Form inputs — always `outlined` |
 | `c.action_dialog(title, *, width=, subtitle=)` | context mgr | Dialog with arbitrary body; yields `(dialog, card)`; opens on exit |
 | `c.confirm_dialog(title, message, *, on_confirm, on_success=, danger=)` | async | Confirm-an-action; see contract below |
-| `c.data_grid(column_defs, row_data, *, compact=, auto_height=, row_click_to=, on_cell_click=, on_row_click=)` | leaf | AG Grid with the admin theme + shared defaults. Height: default = viewport-sized, `compact=True` = shorter, `auto_height=True` = derived from the row count (no empty space under the last row) — only for a **caller-bounded** row count. `auto_height` deliberately avoids AG Grid's `domLayout: "autoHeight"`, which breaks in the NiceGUI embed: the inner wrapper grows past the outer element and paints over the next section. **Width:** columns are never squeezed to fit (NiceGUI's `fitGridWidth` default is off): a column with a `width` keeps it, one without flexes down to `GRID_MIN_COL_WIDTH`, an all-fixed set flexes in proportion, and the grid scrolls horizontally — so pass a `width` only when the default is wrong. **Scope:** this is the *list-page* grid and it brings list-page assumptions — `selection="single"` renders a row-selection control in every row, which on a panel with no row action is 122px of dead clickable UI, and its columns spread to fill the container (measured: 488px each for `active` / `sqlite`). For a short status list, compose rows directly (#380) |
+| `c.data_grid(column_defs, row_data, *, compact=, auto_height=, row_click_to=, on_cell_click=, on_row_click=, selection=)` | leaf | AG Grid with the admin theme + shared defaults. Height: default = viewport-sized, `compact=True` = shorter, `auto_height=True` = derived from the row count (no empty space under the last row) — only for a **caller-bounded** row count. `auto_height` deliberately avoids AG Grid's `domLayout: "autoHeight"`, which breaks in the NiceGUI embed: the inner wrapper grows past the outer element and paints over the next section. **Width:** columns are never squeezed to fit (NiceGUI's `fitGridWidth` default is off): a column with a `width` keeps it, one without flexes down to `GRID_MIN_COL_WIDTH`, an all-fixed set flexes in proportion, and the grid scrolls horizontally — so pass a `width` only when the default is wrong. **Scope:** this is the *list-page* grid and it brings list-page assumptions — `selection="single"` renders a row-selection control in every row, which on a panel with no row action is 122px of dead clickable UI (pass `selection=None` there), and its columns spread to fill the container (measured: 488px each for `active` / `sqlite`). For a short status list, compose rows directly (#380) |
 | `c.bar_chart(categories, values)` | leaf | ECharts vertical bar; sized by `AdminClasses.CHART` / `--admin-chart-height`, bar fill = `AdminColors.PRIMARY`, top corners rounded |
 | `c.pagination(*, current, total_pages, on_prev, on_next)` | leaf | Prev / page / next row |
 | `c.empty_state(icon=)` | context mgr | **Full-panel** empty placeholder — centred, with a large icon and `48px` vertical padding. For "this list has no rows", not for an inline note: used for a one-line remark inside a populated section it spends ~250px on one sentence (#368). Inline notes are a plain `ui.label(...).classes("admin-text-muted")` |

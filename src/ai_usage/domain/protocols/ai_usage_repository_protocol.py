@@ -29,6 +29,10 @@ class AiUsageRepositoryProtocol(BaseRepositoryProtocol[AiUsageDTO], Protocol):
         end_at: datetime | None = None,
     ) -> tuple[list[AiUsageDTO], int]: ...
 
+    async def select_recent_top_level_calls(
+        self, *, limit: int
+    ) -> list[AiUsageDTO]: ...
+
     async def select_usage_summary(
         self,
         *,

@@ -75,7 +75,7 @@ def data_grid(
     on_cell_click: Callable[[Any], Any] | None = None,
     on_row_click: Callable[[Any], Awaitable[None]] | Callable[[Any], Any] | None = None,
     default_col_def: dict | None = None,
-    selection: str = "single",
+    selection: str | None = "single",
 ) -> ui.aggrid:
     """Render an AG Grid with the admin theme class + shared defaults.
 
@@ -103,6 +103,9 @@ def data_grid(
       height keeps the mechanism that already works and only changes where the
       number comes from.
 
+    ``selection=None`` leaves out the row-selection control, for a grid whose rows
+    have no action.
+
     Click handling (all optional, async-safe):
     - ``row_click_to``: row dict → route; navigates on cellClicked (the common
       list→detail case).
@@ -117,10 +120,13 @@ def data_grid(
     options: dict[str, Any] = {
         "columnDefs": _sized_columns(column_defs, col_def),
         "rowData": row_data,
-        "rowSelection": {"mode": "singleRow"} if selection == "single" else selection,
         "rowHeight": AdminMetrics.GRID_ROW_HEIGHT,
         "defaultColDef": col_def,
     }
+    if selection is not None:
+        options["rowSelection"] = (
+            {"mode": "singleRow"} if selection == "single" else selection
+        )
     if auto_height:
         height_class = AdminClasses.GRID_AUTO
     else:

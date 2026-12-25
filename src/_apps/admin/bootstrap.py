@@ -9,6 +9,7 @@ from nicegui import app, ui
 from src._apps.admin.di.container import create_admin_container
 from src._apps.admin.pages import (
     accounts,  # noqa: F401 (registers @ui.page)
+    agents,  # noqa: F401 (registers @ui.page)
     audit_log,  # noqa: F401 (registers @ui.page)
     change_password,  # noqa: F401 (registers @ui.page)
     dashboard,  # noqa: F401 (registers @ui.page)
@@ -44,6 +45,10 @@ _logger = structlog.stdlib.get_logger(__name__)
 # Guards against duplicate registration of the global exception handler when
 # bootstrap_admin() runs more than once in a process (e.g. test reloads).
 _global_exception_handler_registered = False
+
+# The only question "Run sample" on /admin/agents ever asks. Fixed in code so the
+# page offers no free-text path to an agent; it matches the `make demo-rag` documents.
+_RESEARCH_SAMPLE_QUESTION = "How does FastAPI validate requests?"
 
 
 def bootstrap_admin(fastapi_app: FastAPI) -> None:
@@ -120,6 +125,7 @@ def bootstrap_admin(fastapi_app: FastAPI) -> None:
     # The provider, not an instance: resolved per request so override_database
     # (tests) reaches the prompt store as it does every other admin read.
     prompts.service_provider = admin_container.core_container.prompt_store_service  # pyright: ignore[reportAttributeAccessIssue]
+    _configure_agents_page(page_configs, admin_container)
     change_password.page_configs = page_configs
 
     # Populate the permission registry from successfully registered page_configs.
@@ -144,6 +150,27 @@ def bootstrap_admin(fastapi_app: FastAPI) -> None:
         storage_secret=settings.admin_storage_secret,
         dark=settings.admin_dark_mode_default,
     )
+
+
+def _configure_agents_page(page_configs: list[BaseAdminPage], admin_container) -> None:
+    """Hand the agents page its providers (#456).
+
+    Both domains are optional: a fork that drops the reference workflow or the
+    ledger keeps the catalog and loses only the part that needs them.
+    """
+    agents.page_configs = page_configs
+
+    ai_usage = getattr(admin_container, "ai_usage_container", None)
+    agents.runs_provider = ai_usage.ai_usage_service if ai_usage else None
+
+    agents.sample_runs = {}
+    research = getattr(admin_container, "research_assistant_container", None)
+    if research is not None:
+        service_provider = research.research_assistant_service
+        agents.sample_runs["research_assistant"] = agents.SampleRun(
+            question=_RESEARCH_SAMPLE_QUESTION,
+            run=lambda question: service_provider().ask(question),
+        )
 
 
 class _SupportsEventHandler(Protocol):

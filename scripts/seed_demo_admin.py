@@ -64,7 +64,7 @@ if str(_REPO_ROOT) not in sys.path:
 # Fixed cross-cutting keys pre-seeded in AdminPermissionRegistry. Mirrored here
 # because the registry is populated during NiceGUI admin bootstrap, which this
 # script deliberately does not run (it must work without the `admin` extra).
-_FIXED_PERMISSION_KEYS = ("accounts", "audit_log")
+_FIXED_PERMISSION_KEYS = ("accounts", "agents", "audit_log")
 
 _STRICT_ENVS = frozenset({"stg", "prod"})
 
@@ -86,7 +86,7 @@ def _admin_page_permission_keys() -> list[str]:
 
     # Annotated: `_FIXED_PERMISSION_KEYS` is an ALL_CAPS module constant, so its
     # inferred type is a tuple of *literals* and the set would be
-    # `set[Literal["accounts", "audit_log"]]` — narrow enough to reject every
+    # `set[Literal["accounts", ...]]` — narrow enough to reject every
     # discovered domain key added below.
     keys: set[str] = set(_FIXED_PERMISSION_KEYS)
     for domain in discover_domains():

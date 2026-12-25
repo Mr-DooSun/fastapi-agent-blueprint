@@ -165,8 +165,9 @@ def admin_layout(
             active=current_domain == "",
         )
 
+        show_agents = permissions is None or "agents" in permissions
         show_prompts = permissions is None or "prompts" in permissions
-        if visible_configs or show_prompts:
+        if visible_configs or show_agents or show_prompts:
             _nav_section("Operations")
             for page_config in visible_configs:
                 _nav_item(
@@ -174,6 +175,13 @@ def admin_layout(
                     icon=page_config.icon,
                     target=f"/admin/{page_config.domain_name}",
                     active=page_config.domain_name == current_domain,
+                )
+            if show_agents:
+                _nav_item(
+                    label="Agents",
+                    icon="hub",
+                    target="/admin/agents",
+                    active=current_domain == "agents",
                 )
             if show_prompts:
                 _nav_item(

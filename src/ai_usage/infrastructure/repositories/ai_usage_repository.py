@@ -129,6 +129,25 @@ class AiUsageRepository(BaseRepository[AiUsageDTO]):
                 AiUsageDTO.model_validate(data, from_attributes=True) for data in datas
             ], total_count
 
+    async def select_recent_top_level_calls(self, *, limit: int) -> list[AiUsageDTO]:
+        """Calls that no other agent call made, most recently finished first.
+
+        One such call is one run: everything below it links to it through
+        ``parent_call_id``. Ordered by ``id`` rather than ``occurred_at`` because a
+        row is written when its call ends, and the primary key needs no extra index.
+        """
+        async with self.database.session() as session:
+            result = await session.execute(
+                select(AiUsageModel)
+                .where(AiUsageModel.parent_call_id.is_(None))
+                .order_by(AiUsageModel.id.desc())
+                .limit(limit)
+            )
+            return [
+                AiUsageDTO.model_validate(data, from_attributes=True)
+                for data in result.scalars().all()
+            ]
+
     async def select_usage_summary(
         self,
         *,

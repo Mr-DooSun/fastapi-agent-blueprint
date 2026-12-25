@@ -19,9 +19,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   permission key is not added to existing admins; only the first admin created by
   the setup wizard receives every key. Holding it means changing agent behaviour
   in production — grant it narrowly.
+- **Grant `agents` to the admins who should see the agent catalog** (#456). The same
+  rule applies: existing admins do not receive the new key. It edits nothing, but
+  "Run sample" makes real, billable LLM calls where an LLM is configured.
+- **Rolling back after a sample run hides the audit log** (#456). Versions without the
+  `AGENT_SAMPLE_RUN` action cannot read an audit entry that has it, so `/admin/audit-log`
+  shows "An unexpected error occurred" and no rows. The entries stay in the database, new
+  ones are still written, and all of them are listed again once you return to this
+  version.
 
 ### Added
 
+- Agent catalog in the admin (#456, ADR 067). `/admin/agents`, under Operations and
+  gated by the new fixed permission key `agents`, lists every registered agent with
+  its model (read from settings when the page renders), prompts and sub-agents, and
+  draws each workflow's diagram from the graph that runs. "Run sample" asks the
+  `research_assistant` workflow one question fixed in code; it is audited as
+  `AGENT_SAMPLE_RUN`, and the audit entry's correlation ID equals the `request_id` of
+  the run's ledger rows. The latest ten runs show only start time, agent, status,
+  duration and request ID; everything else in the ledger still needs `ai_usage`.
+  Without `pydantic-ai` the page opens and marks the agents "Not runnable here".
 - Agent registry and a reference multi-agent workflow (#455, ADR 067).
   `register_agent(AgentSpec(...))` records each agent's description, prompts,
   sub-agents and optional graph; `docs_answer`, `classification` and the two new
