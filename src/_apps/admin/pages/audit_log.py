@@ -210,17 +210,20 @@ def _open_detail_dialog(dto: AuditLogDTO) -> None:
             )
         ui.separator()
         with ui.row().classes("w-full q-gutter-md q-mt-sm"):
-            with ui.column().classes("col"):
-                ui.label("Before").classes("text-subtitle2")
-                ui.code(
-                    _safe_json(dto.before_state) or "(none)", language="json"
-                ).classes("w-full")
-            with ui.column().classes("col"):
-                ui.label("After").classes("text-subtitle2")
-                ui.code(
-                    _safe_json(dto.after_state) or "(none)", language="json"
-                ).classes("w-full")
+            _render_state("Before", dto.before_state)
+            _render_state("After", dto.after_state)
         ui.button("Close", on_click=dlg.close).props("color=primary").classes("q-mt-md")
+
+
+def _render_state(title: str, value: dict | None) -> None:
+    """One Before / After column. An absent state is text, not highlighted JSON."""
+    with ui.column().classes("col"):
+        ui.label(title).classes("text-subtitle2")
+        state = _safe_json(value)
+        if state is None:
+            ui.label("(none)").classes(AdminClasses.MUTED)
+        else:
+            ui.code(state, language="json").classes("w-full")
 
 
 def _safe_json(value: dict | None) -> str | None:
