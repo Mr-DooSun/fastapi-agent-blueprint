@@ -9,15 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
-- **Run the migration.** `uv run alembic upgrade head` applies the additive
-  `0011_prompt_store` (tables `prompt_version`, `prompt_active`). Quickstart
-  creates them on boot.
+- **Run the migrations.** `uv run alembic upgrade head` applies the additive
+  `0011_prompt_store` (tables `prompt_version`, `prompt_active`) and
+  `0012_ai_usage_parent_call_id` (one nullable column on `ai_usage_log`).
+- **Delete an existing quickstart database.** Quickstart creates missing tables on
+  boot but never adds a column to an existing one, so AI usage reads and writes fail
+  on an older file until you run `rm -f ./quickstart.db`.
 - **Grant `prompts` to the admins who should edit personas.** The new fixed
   permission key is not added to existing admins; only the first admin created by
   the setup wizard receives every key. Holding it means changing agent behaviour
   in production — grant it narrowly.
 
 ### Added
+
+- Parent linkage in the AI usage ledger (#454, ADR 067). An agent call started
+  inside another tracked call records that call's `call_id` as `parent_call_id`,
+  so the calls of one request form a tree. `track_agent_usage` does this through a
+  context variable; no call site changes, concurrent siblings share the parent, and
+  top-level calls stay null. `GET /v1/usage` and `GET /v1/usage/{id}` return the new
+  `parentCallId`. Migration `0012_ai_usage_parent_call_id`. The admin does not show
+  it yet: the call-tree view is #457.
 
 - Self-hosted prompt store with admin editing (#451, ADR 066 Decision 5).
   `/admin/prompts`, under Operations and gated by the new fixed permission key

@@ -1,9 +1,9 @@
 # 067. Agent Catalog and Ledger-Based Run Observability — See Workflows, Do Not Build Them
 
-- Status: Proposed
-- Date: 2026-11-16 (recording date; becomes the decision date when accepted)
+- Status: Accepted
+- Date: 2026-12-26 (decision date; first recorded 2026-11-16 as Proposed)
 - Record type: contemporaneous
-- Decision evidence: owner discussion on 2026-11-16 and the Execution Packet on [#453](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/453) (tickets #454–#457). Not yet approved for execution.
+- Decision evidence: owner discussion on 2026-11-16 and the Execution Packet on [#453](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/453) (tickets #454–#457). The owner approved execution and confirmed the open defaults on 2026-12-26.
 - Related issue: #453 (epic); #454 ledger linkage, #455 registry + reference workflow, #456 `/admin/agents`, #457 call tree
 - Amends / supersedes: none. Builds on [ADR 066](066-prompt-provider-contract.md) (per-agent prompt registry) and [ADR 046](046-otel-core-langfuse-recipe-prompt-domain-defer.md) §1 (OTEL core stays independent).
 - Related: [ADR 042](042-optional-infrastructure-di-pattern.md) (stub fallbacks), [ADR 050](050-midtask-scope-expansion-gate.md) (non-goals), [ADR 037](037-pydanticai-agent-integration.md) (PydanticAI)
@@ -11,7 +11,7 @@
 ## Summary
 
 The owner wants to see which agents exist, how a workflow is meant to run, and how a
-request actually ran across agents and sub-agents. We propose to show all three in the
+request actually ran across agents and sub-agents. We show all three in the
 existing admin, built from code-defined `pydantic-graph` workflows and the existing
 usage ledger. No new infrastructure is added, and workflows are not authored visually.
 
@@ -46,7 +46,7 @@ usage ledger. No new infrastructure is added, and workflows are not authored vis
 
 ## Alternatives Considered
 
-### A. Ledger-based call trees + code-defined graph diagrams in the admin (proposed)
+### A. Ledger-based call trees + code-defined graph diagrams in the admin (selected)
 Add `parent_call_id` to the ledger, propagated automatically through a ContextVar in
 `track_agent_usage`. Define workflows with `pydantic-graph`, which is already
 installed with `pydantic-ai`, and render them with `graph.render()` → Mermaid →
@@ -72,7 +72,7 @@ Rejected: with two independent agents the catalog is two rows, the diagram has n
 edges and the call tree has depth one. The order matters for whether the work can be
 verified.
 
-## Decision (proposed)
+## Decision
 
 1. **Scope is C1 (see), not C2 (build).** Workflows are Python code. The admin shows
    them and their executions; it never edits or runs arbitrary flows.
@@ -83,8 +83,8 @@ verified.
 3. **Agent registry.** `register_agent(AgentSpec(name, description, prompt_names,
    sub_agents, graph=None))` in `_core`, next to `register_prompt`. The model shown
    is read from settings at render time, never from a code constant.
-4. **Reference multi-agent workflow first.** A thin consumer domain (proposed name
-   `research_assistant`) runs a `pydantic-graph` flow: classify → retrieve (the
+4. **Reference multi-agent workflow first.** A thin consumer domain
+   (`research_assistant`) runs a `pydantic-graph` flow: classify → retrieve (the
    existing docs RAG) → summarise → answer.
    - Each sub-agent has its own registered prompt and composes instructions with the
      code-owned tail last (ADR 066).
@@ -92,8 +92,8 @@ verified.
      needed. The `pydantic-ai` **package** still is: `make quickstart` installs only
      the `admin` extra, and without `pydantic-ai` the stub factory returns `None`
      (`stub_llm_model.py`; ADR 042) and `pydantic-graph` is absent. The demo path is
-     therefore `uv sync --extra admin --extra pydantic-ai` with no keys, unless the
-     owner chooses to widen quickstart (see defaults below).
+     therefore `uv sync --extra admin --extra pydantic-ai` with no keys; quickstart
+     itself is not widened (see confirmed defaults below).
 5. **Admin surfaces.**
    - `/admin/agents`: catalog, workflow diagram and recent runs. Behind a new
      read-only permission key `agents`. A "Run sample" action is
@@ -102,16 +102,17 @@ verified.
      existing `ai_usage` permission.
 6. **No new infrastructure and no new dependency.**
 
-### Defaults awaiting owner confirmation
+### Defaults confirmed by the owner (2026-12-26)
 
-These may change before acceptance:
-- the reference flow — the owner's real flow should replace it if one exists;
-- the domain name `research_assistant`;
-- the permission split: `agents` for the catalog, `ai_usage` for the call tree;
-- how the demo is installed: document `--extra pydantic-ai` for the demo (proposed),
-  or add `pydantic-ai` to `make quickstart`. The second makes the zero-config path
-  heavier for every adopter. Either way, the catalog and `/admin/agents` must still
-  render without `pydantic-ai`, listing agents with "not runnable here".
+The owner approved #453 for execution and confirmed every open default as proposed:
+- **Reference flow:** classify → retrieve → summarise → answer.
+- **Domain name:** `research_assistant`.
+- **Permissions:** `agents` for the catalog, `ai_usage` for the call tree.
+- **Demo installation:** the documentation points to `--extra pydantic-ai`, and
+  `make quickstart` does not change. Adding the package there was the alternative; it
+  would make the zero-config path heavier for every adopter. "Zero config" therefore
+  means no LLM credentials. The catalog and `/admin/agents` must still render without
+  `pydantic-ai`, listing agents with "not runnable here".
 
 ## Rationale
 
@@ -146,11 +147,16 @@ These may change before acceptance:
   - The ledger records agent calls, not every tool call or span. The call tree shows
     agent-level structure.
   - Span-level detail inside one LLM call still needs OTEL and a backend.
-- **Evidence limits.** Nothing here is implemented yet. Each ticket must attach its
-  own verification: tests, a migration safety scan, an e2e run whose call tree has at
-  least three nodes, and admin screenshots light/dark × 1440/390.
-- **Status change.** Becomes Accepted when the owner approves #453 for execution
-  (`/execute-plan`), with any changed defaults recorded in a dated note here.
+- **Limits of the parent link (#454).** A row is written when its call ends, so a
+  child is stored before its parent, and a parent that is cancelled or whose ledger
+  write fails is never stored. `parent_call_id` is therefore not a foreign key, and a
+  reader must show a call whose parent row is missing instead of dropping it. The link
+  is in-process: it does not cross a message broker. Rows older than migration 0012
+  stay `NULL`.
+- **Evidence limits.** Decision 2 is implemented by #454; Decisions 3–5 are not
+  implemented yet. Each ticket must attach its own verification: tests, a migration
+  safety scan, an e2e run whose call tree has at least three nodes, and admin
+  screenshots light/dark × 1440/390.
 - **Revisit when:**
   - operators must change workflow structure without a deploy (C2 demand);
   - tool-level tracing in the admin is needed;
