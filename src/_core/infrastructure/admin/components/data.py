@@ -38,6 +38,33 @@ _GRID_BORDER_HEIGHT = 2
 _CLICK_EVENT_ARGS = ["data", "rowIndex", "rowId", "colId", "value", "selected"]
 
 
+def _sized_columns(column_defs: list[dict], col_def: dict) -> list[dict]:
+    """Give every column a width the grid cannot squeeze it below (#448 D2/D3).
+
+    A column with its own ``width`` keeps it, and one without fills the spare
+    room down to ``GRID_MIN_COL_WIDTH``. When every column is fixed, each flexes
+    in proportion to its width, so a wide screen has no gap on the right and a
+    narrow one scrolls. Caller dicts are copied, never mutated.
+    """
+    if "flex" in col_def:
+        return column_defs
+
+    columns = [
+        dict(column)
+        if "width" in column or "flex" in column
+        else {"flex": 1, "minWidth": AdminMetrics.GRID_MIN_COL_WIDTH, **column}
+        for column in column_defs
+    ]
+    if any("flex" in column for column in columns):
+        return columns
+
+    for column in columns:
+        width = column.pop("width")
+        column["flex"] = width
+        column.setdefault("minWidth", width)
+    return columns
+
+
 def data_grid(
     column_defs: list[dict],
     row_data: list[dict],
@@ -51,6 +78,10 @@ def data_grid(
     selection: str = "single",
 ) -> ui.aggrid:
     """Render an AG Grid with the admin theme class + shared defaults.
+
+    Width: columns are never squeezed to fit the container. A column keeps the
+    ``width`` it declares, one without a ``width`` flexes with a readable
+    minimum, and the grid scrolls horizontally when they do not fit.
 
     Height:
     - default → viewport-sized (``--admin-grid-height``); ``compact=True`` →
@@ -84,7 +115,7 @@ def data_grid(
     """
     col_def = {**_SHARED_DEFAULT_COL_DEF, **(default_col_def or {})}
     options: dict[str, Any] = {
-        "columnDefs": column_defs,
+        "columnDefs": _sized_columns(column_defs, col_def),
         "rowData": row_data,
         "rowSelection": {"mode": "singleRow"} if selection == "single" else selection,
         "rowHeight": AdminMetrics.GRID_ROW_HEIGHT,
@@ -94,7 +125,10 @@ def data_grid(
         height_class = AdminClasses.GRID_AUTO
     else:
         height_class = AdminClasses.GRID_COMPACT if compact else AdminClasses.GRID
-    grid = ui.aggrid(options).classes(f"w-full {height_class}")
+    # NiceGUI's default is ``autoSizeStrategy: fitGridWidth``, which shrinks every
+    # column into the container (36px cells, no horizontal scroll) and is
+    # incompatible with ``flex``.
+    grid = ui.aggrid(options, auto_size_columns=False).classes(f"w-full {height_class}")
     if auto_height:
         # At least one row's worth so a zero-row grid is not 0px tall.
         visible_rows = max(len(row_data), 1)
