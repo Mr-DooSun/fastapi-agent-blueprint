@@ -40,7 +40,7 @@ def test_stat_card_rows_and_their_column_carry_no_gutter():
             for element in client.elements.values()
             if AdminClasses.STAT_CARD in element.classes
         ]
-        rows = {card.parent_slot.parent for card in cards}
+        rows = {card.parent_slot.parent for card in cards if card.parent_slot}
         (column,) = [e for e in client.elements.values() if "col-md-8" in e.classes]
 
     assert len(cards) == 5
