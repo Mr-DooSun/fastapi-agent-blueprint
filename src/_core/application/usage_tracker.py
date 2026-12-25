@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -24,6 +25,13 @@ _logger = structlog.stdlib.get_logger("src._core.application.usage_tracker")
 
 RecorderCallable = Callable[[AgentUsageRecord], Awaitable[AgentUsageRecord]]
 
+# The tracked call currently running, so a call started inside it can record it
+# as its parent. asyncio copies the context into every task, which is what keeps
+# siblings under ``asyncio.gather`` from seeing each other.
+_current_call_id: ContextVar[str | None] = ContextVar(
+    "agent_usage_current_call_id", default=None
+)
+
 
 class AgentUsageCapture:
     def __init__(
@@ -33,6 +41,7 @@ class AgentUsageCapture:
         agent_name: str,
         model: str,
         recorder: AgentUsageRecorderProtocol | RecorderCallable,
+        parent_call_id: str | None = None,
         request_id: str | None = None,
         org_id: str | None = None,
         provider: str | None = None,
@@ -42,6 +51,7 @@ class AgentUsageCapture:
         strict_record: bool = True,
     ) -> None:
         self.call_id = call_id
+        self.parent_call_id = parent_call_id
         self.agent_name = agent_name
         self.model = model
         self.recorder = recorder
@@ -85,6 +95,7 @@ class AgentUsageCapture:
         prompt = self.prompt_snapshot
         record = AgentUsageRecord(
             call_id=self.call_id,
+            parent_call_id=self.parent_call_id,
             request_id=self.request_id,
             org_id=self.org_id,
             agent_name=self.agent_name,
@@ -134,10 +145,18 @@ async def track_agent_usage(
 
     The caller must call ``capture.set_result(result)`` after a successful
     agent run so token usage can be extracted without importing provider SDKs.
+
+    A call started inside this block records this call as its
+    ``parent_call_id`` with no change at its call site. The link is in-process
+    only: it does not cross a message broker. A generator that holds this block
+    open across ``yield`` stays the current call for its consumer too, so
+    collect a stream's child calls inside the generator.
     """
 
+    parent_call_id = _current_call_id.get()
     capture = AgentUsageCapture(
         call_id=call_id,
+        parent_call_id=parent_call_id,
         agent_name=agent_name,
         model=model,
         recorder=recorder,
@@ -149,6 +168,7 @@ async def track_agent_usage(
         span_id=span_id,
         strict_record=strict_record,
     )
+    _current_call_id.set(call_id)
     try:
         yield capture
     except Exception as exc:
@@ -186,6 +206,11 @@ async def track_agent_usage(
                 agent_name=agent_name,
                 status="agent_success",
             )
+    finally:
+        # Not ``ContextVar.reset(token)``: a streamed call may be closed in
+        # another task, where the token is invalid and ``reset`` would raise.
+        if _current_call_id.get() == call_id:
+            _current_call_id.set(parent_call_id)
 
 
 async def _record_usage(

@@ -17,6 +17,7 @@ from src._core.domain.value_objects.agent_usage_record import (
 
 class CreateAiUsageRequest(BaseRequest):
     call_id: str = Field(..., min_length=1, max_length=64)
+    parent_call_id: str | None = Field(default=None, max_length=64)
     request_id: str | None = Field(default=None, max_length=128)
     org_id: str | None = Field(default=None, max_length=64)
     agent_name: str = Field(..., min_length=1, max_length=100)
@@ -92,6 +93,7 @@ class CreateAiUsageRequest(BaseRequest):
 class AiUsageResponse(BaseResponse):
     id: int
     call_id: str
+    parent_call_id: str | None = None
     request_id: str | None = None
     org_id: str | None = None
     agent_name: str

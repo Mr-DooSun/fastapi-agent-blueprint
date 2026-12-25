@@ -14,6 +14,7 @@ from src.ai_usage.interface.server.schemas.ai_usage_schema import CreateAiUsageR
 
 def make_agent_usage_record(
     call_id: str = "call-1",
+    parent_call_id: str | None = None,
     request_id: str | None = "req-1",
     org_id: str | None = "org-1",
     agent_name: str = "classification",
@@ -32,6 +33,7 @@ def make_agent_usage_record(
 ) -> AgentUsageRecord:
     return AgentUsageRecord(
         call_id=call_id,
+        parent_call_id=parent_call_id,
         request_id=request_id,
         org_id=org_id,
         agent_name=agent_name,

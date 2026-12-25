@@ -6,6 +6,8 @@ from decimal import Decimal
 
 import pytest
 
+from src._core.application.usage_tracker import track_agent_usage
+from src.ai_usage.domain.services.ai_usage_service import AiUsageService
 from src.ai_usage.infrastructure.repositories.ai_usage_repository import (
     AiUsageRepository,
 )
@@ -105,3 +107,30 @@ async def test_provider_cost_snapshot_round_trips(test_db):
     assert created.provider_cost_amount == Decimal("0.0000123456")
     assert created.provider_cost_currency == "USD"
     assert created.provider_cost_source == "response"
+
+
+@pytest.mark.asyncio
+async def test_nested_calls_persist_and_read_back_their_parent(test_db):
+    """The whole path: tracker -> service -> request -> model -> DTO (#454)."""
+    service = AiUsageService(ai_usage_repository=AiUsageRepository(database=test_db))
+
+    def track(call_id: str):
+        return track_agent_usage(
+            call_id=call_id,
+            agent_name="parent-linkage",
+            model="gpt-test",
+            recorder=service,
+        )
+
+    async with track("linkage-root"):
+        async with track("linkage-child"):
+            pass
+
+    datas, _ = await service.get_usage_logs(
+        page=1, page_size=10, agent_name="parent-linkage"
+    )
+
+    assert {data.call_id: data.parent_call_id for data in datas} == {
+        "linkage-root": None,
+        "linkage-child": "linkage-root",
+    }

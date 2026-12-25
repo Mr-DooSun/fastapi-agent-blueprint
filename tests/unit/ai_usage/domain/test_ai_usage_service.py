@@ -72,6 +72,18 @@ async def test_record_usage_converts_record_to_request():
 
 
 @pytest.mark.asyncio
+async def test_record_usage_keeps_the_parent_call_id():
+    repo = MockAiUsageRepository()
+    service = AiUsageService(ai_usage_repository=repo)
+
+    await service.record_usage(
+        make_agent_usage_record(call_id="child", parent_call_id="root")
+    )
+
+    assert repo.inserted[0].parent_call_id == "root"
+
+
+@pytest.mark.asyncio
 async def test_get_usage_summary_delegates_to_repository():
     service = AiUsageService(ai_usage_repository=MockAiUsageRepository())
 

@@ -10,6 +10,9 @@ from pydantic import BaseModel, Field
 class AiUsageDTO(BaseModel):
     id: int = Field(..., description="AI usage log identifier")
     call_id: str = Field(..., description="Idempotency key for one logical call")
+    parent_call_id: str | None = Field(
+        default=None, description="call_id of the enclosing agent call"
+    )
     request_id: str | None = Field(default=None, description="Request correlation ID")
     org_id: str | None = Field(default=None, description="Optional tenant hint")
     agent_name: str = Field(..., description="Agent or feature name")
