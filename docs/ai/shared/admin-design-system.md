@@ -173,6 +173,23 @@ A panel that can appear both inside an aside and at full width should bound its
 own width (`max-width`) rather than trust its container — otherwise it stretches
 and puts each value ~1000px from its label.
 
+### Navigation (the `/api` prefix)
+
+The app runs with `root_path="/api"`, and NiceGUI puts that prefix on every URL
+that starts with `/` — an absolute admin path takes a direct visit at `/admin/…`
+to `/api/admin/…`. `admin/navigation.py` therefore sends a URL relative to the
+page being viewed, so the visitor keeps the prefix they came through.
+
+- Go somewhere with `navigate_to("/admin/…")`; make an anchor with
+  `link(text, "/admin/…")`. Pass the absolute admin path — the helper makes it
+  relative. `ui.navigate.to`, `ui.link` (except a literal `https://` address),
+  `ui.navigate.history` and `href=` props fail `test_navigation.py`.
+- Builder arguments (`back_to`, `clickable_to`, `link_to`, `row_click_to`,
+  `link_columns`, `HeaderLink.path`) take admin paths and go through the helper.
+- A path outside `/admin`, or one with `..`, a backslash, a `#` or an outer
+  space, is refused: the page stays and says so.
+- Quote values that come from data (`quote(value, safe="")`).
+
 ### `confirm_dialog` contract (important)
 
 `on_confirm()` does the work, owns its own try/except + audit + notifications,
@@ -212,6 +229,7 @@ closes the dialog and then awaits `on_success` (e.g. a list refresh). On
   on a grid (the AST guard fails).
 - Call `ui.notify(str(exc))` / `c.toast_error(str(exc))` — leaks internals.
 - Put `require_auth` anywhere but the first statement of the route.
+- Call `ui.navigate.to` or `ui.link` for an admin page (see Navigation).
 - Add a builder that wraps a single `ui.label` with no shared behavior.
 - Reach for `c.data_grid` for a short, read-only status list — it brings row
   selection and full-width columns that neither belong there.

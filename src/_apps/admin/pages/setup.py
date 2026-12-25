@@ -17,6 +17,7 @@ from src._core.infrastructure.admin.error_handler import (
     admin_error_boundary,
 )
 from src._core.infrastructure.admin.layout import button_loading
+from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses
 from src.admin_identity.domain.dtos.admin_identity_dto import AdminIdentityDTO
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
@@ -35,7 +36,7 @@ async def setup_page():
     re-verifies server-side that setup is still needed.
     """
     if not app.storage.user.get("setup_granted"):
-        ui.navigate.to("/admin/login")
+        navigate_to("/admin/login")
         return
 
     with ui.card().classes("absolute-center w-96"):
@@ -105,7 +106,7 @@ async def setup_page():
             # down) — which is why this is not handled inside the except block.
             if created is None:
                 ui.notify("Setup is already complete. Please log in.", type="warning")
-                ui.navigate.to("/admin/login")
+                navigate_to("/admin/login")
                 return
             new_admin, temp_password = created
 
@@ -147,7 +148,7 @@ async def setup_page():
                 ui.label("You will be redirected to login in 8 seconds.").classes(
                     f"text-caption {AdminClasses.MUTED}"
                 )
-                ui.timer(8.0, lambda: ui.navigate.to("/admin/login"), once=True)
+                ui.timer(8.0, lambda: navigate_to("/admin/login"), once=True)
 
         create_btn = (
             ui.button("Create Admin Account", on_click=create_first_admin)

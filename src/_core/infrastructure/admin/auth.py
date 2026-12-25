@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.admin.audit import AdminAction, AuditResult
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
+from src._core.infrastructure.admin.navigation import navigate_to
 from src.admin_identity.application.use_cases.admin_account_use_case import (
     AdminAccountUseCase,
 )
@@ -193,22 +194,22 @@ async def require_auth(*, page_key: str) -> AdminSessionDTO | None:
     """
     if not AdminAuthProvider.is_authenticated():
         AdminAuthProvider.logout()
-        ui.navigate.to("/admin/login")
+        navigate_to("/admin/login")
         return None
 
     provider = get_admin_auth_provider()
     session = await provider.refresh_session()
     if session is None:
         AdminAuthProvider.logout()
-        ui.navigate.to("/admin/login")
+        navigate_to("/admin/login")
         return None
 
     if session.password_temporary:
-        ui.navigate.to("/admin/change-password")
+        navigate_to("/admin/change-password")
         return None
 
     if page_key not in session.permissions:
-        ui.navigate.to("/admin/")
+        navigate_to("/admin/")
         return None
 
     return session
@@ -236,14 +237,14 @@ async def require_auth_allowlisted() -> AdminSessionDTO | None:
     """
     if not AdminAuthProvider.is_authenticated():
         AdminAuthProvider.logout()
-        ui.navigate.to("/admin/login")
+        navigate_to("/admin/login")
         return None
 
     provider = get_admin_auth_provider()
     session = await provider.refresh_session()
     if session is None:
         AdminAuthProvider.logout()
-        ui.navigate.to("/admin/login")
+        navigate_to("/admin/login")
         return None
 
     return session

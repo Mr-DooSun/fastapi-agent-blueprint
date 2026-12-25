@@ -12,6 +12,7 @@ from nicegui import ui
 
 from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
+from src._core.infrastructure.admin.navigation import link
 
 
 def call_tree_path(request_id: str) -> str:
@@ -32,5 +33,5 @@ class AiUsageAdminPage(BaseAdminPage):
 
     def render_detail_card(self, dto) -> None:
         if dto.request_id:
-            ui.link("View all calls of this request", call_tree_path(dto.request_id))
+            link("View all calls of this request", call_tree_path(dto.request_id))
         super().render_detail_card(dto)

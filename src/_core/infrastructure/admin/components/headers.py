@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from nicegui import ui
 
+from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses
 
 
@@ -32,7 +33,7 @@ def page_header(
             if back_to is not None:
                 ui.button(
                     icon="arrow_back",
-                    on_click=lambda: ui.navigate.to(back_to),
+                    on_click=lambda: navigate_to(back_to),
                 ).props("flat round")
             with ui.column().classes("q-gutter-none"):
                 ui.label(title).classes("text-h5")

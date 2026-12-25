@@ -32,7 +32,8 @@ class _Navigate:
 def fake_admin_runtime(monkeypatch):
     notify = _Notify()
     navigate = _Navigate()
-    monkeypatch.setattr(eh, "ui", SimpleNamespace(notify=notify, navigate=navigate))
+    monkeypatch.setattr(eh, "ui", SimpleNamespace(notify=notify))
+    monkeypatch.setattr(eh, "navigate_to", navigate.to)
     monkeypatch.setattr(
         eh, "app", SimpleNamespace(storage=SimpleNamespace(user={"username": "alice"}))
     )
@@ -147,7 +148,8 @@ def test_global_handler_logs_without_touching_ui(monkeypatch):
     monkeypatch.setattr(eh.AdminErrorHandler, "log_error", staticmethod(fake_log))
     notify = _Notify()
     navigate = _Navigate()
-    monkeypatch.setattr(eh, "ui", SimpleNamespace(notify=notify, navigate=navigate))
+    monkeypatch.setattr(eh, "ui", SimpleNamespace(notify=notify))
+    monkeypatch.setattr(eh, "navigate_to", navigate.to)
 
     exc = RuntimeError("uncaught")
     eh.handle_uncaught_admin_exception(exc)
