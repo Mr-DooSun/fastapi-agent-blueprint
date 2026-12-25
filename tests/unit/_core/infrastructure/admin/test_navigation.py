@@ -248,6 +248,18 @@ def test_a_refused_path_keeps_the_page_and_says_so(on_page, monkeypatch):
     assert isinstance(element, ui.label) and element.text == "Users"
 
 
+@pytest.mark.parametrize(
+    "request_id", ["a#b", " padded ", "trailing space ", "..#x", "a/.. "]
+)
+def test_a_quoted_request_id_with_those_characters_still_opens(on_page, request_id):
+    pytest.importorskip("pydantic")
+    from src.ai_usage.interface.admin.pages.ai_usage_rendering import call_tree_path
+
+    url = on_page("/admin/ai_usage").admin_url(call_tree_path(request_id))
+
+    assert url == f"./ai_usage/request/{quote(request_id, safe='')}"
+
+
 def test_the_refusal_log_leaves_the_query_out(on_page):
     navigation = on_page("/admin/user")
     from structlog.testing import capture_logs
