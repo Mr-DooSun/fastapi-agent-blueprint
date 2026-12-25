@@ -180,7 +180,10 @@ closes the dialog and then awaits `on_success` (e.g. a list refresh). On
 
 1. **Standard CRUD** → just a `BaseAdminPage` config (no custom rendering). The
    base class already routes through the component builders, so you get the
-   system for free. Use `/add-admin-page`.
+   system for free. Use `/add-admin-page`. A domain with extra screens (a
+   summary, a playground) lists them in `header_links=[HeaderLink(label, path,
+   icon)]`; they render as flat buttons in the list header. The target route must
+   require the same `page_key` as the list, or the link leads to a refusal.
 2. **Custom page** (summary, dashboard widget, playground):
    - `require_auth*` is the **first statement** (enforced by
      `test_route_coverage.py`).

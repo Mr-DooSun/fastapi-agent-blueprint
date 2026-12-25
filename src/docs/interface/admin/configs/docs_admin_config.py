@@ -3,6 +3,7 @@ from __future__ import annotations
 from src._core.infrastructure.admin.base_admin_page import (
     BaseAdminPage,
     ColumnConfig,
+    HeaderLink,
 )
 
 docs_admin_page = BaseAdminPage(
@@ -20,5 +21,6 @@ docs_admin_page = BaseAdminPage(
     searchable_fields=["title"],
     sortable_fields=["id", "created_at"],
     default_sort_field="id",
+    header_links=[HeaderLink("Ask a question", "/admin/docs/query", "question_answer")],
     extra_services_config={"query": "docs_query_service"},
 )

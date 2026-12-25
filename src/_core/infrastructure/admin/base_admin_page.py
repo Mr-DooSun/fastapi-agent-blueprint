@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from nicegui import ui
@@ -32,6 +33,19 @@ class ColumnConfig:
     width: int | None = None
 
 
+@dataclass(frozen=True)
+class HeaderLink:
+    """A button in the list page header that opens one of the domain's screens.
+
+    The target must require the same ``page_key`` as the list page: the link is
+    shown to everyone who can see the list.
+    """
+
+    label: str
+    path: str
+    icon: str
+
+
 @dataclass
 class BaseAdminPage:
     """Base admin page with Template Method rendering.
@@ -54,6 +68,8 @@ class BaseAdminPage:
     # Default off — read-event volume is high relative to forensic value and
     # should be a deliberate choice. Compliance-heavy domains can flip this.
     log_reads: bool = False
+    # Extra screens of this domain, linked from the list page header.
+    header_links: list[HeaderLink] = field(default_factory=list)
     # Declare extra services by alias → container attr name.
     # Bootstrap resolves each by attr name from the domain container and stores
     # the callable in ``_extra_services``. Use ``_get_extra_service(alias)`` to
@@ -218,7 +234,10 @@ class BaseAdminPage:
 
     def render_list_header(self) -> None:
         """Hook: render list page heading."""
-        c.page_header(f"{self.display_name} Management")
+        c.page_header(
+            f"{self.display_name} Management",
+            actions=self._render_header_links if self.header_links else None,
+        )
 
     def render_search_bar(self, search: str) -> None:
         """Hook: render search input if searchable_fields configured."""
@@ -357,6 +376,15 @@ class BaseAdminPage:
         return rows
 
     # ── Private utilities ──
+
+    def _render_header_links(self) -> None:
+        """Render ``header_links`` as flat buttons (the header's actions slot)."""
+        for link in self.header_links:
+            ui.button(
+                link.label,
+                icon=link.icon,
+                on_click=partial(ui.navigate.to, link.path),
+            ).props("flat")
 
     def _render_back_button(self) -> None:
         """Render back-to-list button (used in error paths)."""
