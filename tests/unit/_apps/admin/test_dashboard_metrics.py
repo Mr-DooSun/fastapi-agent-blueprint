@@ -11,7 +11,10 @@ gone with them rather than kept green against dead code.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+import time
+from datetime import UTC, date, datetime, timedelta
+
+import pytest
 
 from src._apps.admin import dashboard_metrics as dm
 from src._apps.admin.operational_status import InfraState
@@ -135,15 +138,30 @@ class TestPerSourceIsolation:
 
 
 class TestGrowthWindow:
-    async def test_window_start_is_naive_and_days_back(self):
+    async def test_window_start_is_naive_midnight_of_the_first_day(self):
         now = datetime(2026, 8, 11, 12, 0)
 
         since = dm.window_start(now)
 
-        assert since == datetime(2026, 8, 4, 12, 0)
+        # Seven calendar days including today, not 7 x 24h spanning eight dates.
+        assert since == datetime(2026, 8, 5)
         assert since.tzinfo is None, (
             "columns in-tree are naive DateTime; an aware bound would not compare"
         )
+
+    # +14h and -12h: at any moment one of the two is on another date than UTC.
+    @pytest.mark.parametrize("zone", ["Pacific/Kiritimati", "Etc/GMT+12"])
+    def test_today_is_the_utc_day_rows_are_stamped_with(self, monkeypatch, zone):
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+        try:
+            since = dm.window_start()
+        finally:
+            monkeypatch.undo()
+            time.tzset()
+
+        today = datetime.now(UTC).date()
+        assert since.date() == today - timedelta(days=dm.GROWTH_WINDOW_DAYS - 1)
 
     async def test_the_same_window_reaches_every_domain(self):
         svc_a, svc_b = _FakeService(count=1), _FakeService(count=1)
@@ -154,7 +172,41 @@ class TestGrowthWindow:
             now=datetime(2026, 8, 11, 12, 0),
         )
 
-        assert svc_a.since_seen == svc_b.since_seen == datetime(2026, 8, 4, 12, 0)
+        assert svc_a.since_seen == svc_b.since_seen == datetime(2026, 8, 5)
+
+    async def test_days_without_rows_are_zero_in_the_chart_series(self):
+        configs = [
+            _FakeConfig("user", _FakeService(points=_points((5, 1), (8, 4)))),
+            _FakeConfig("docs", _FakeService(points=_points((8, 2), (11, 3)))),
+        ]
+
+        metrics = await dm.collect_dashboard_metrics(
+            configs,  # type: ignore[arg-type]
+            now=datetime(2026, 8, 11, 12, 0),
+        )
+
+        assert metrics.growth_by_day == _points(
+            (5, 1), (6, 0), (7, 0), (8, 6), (9, 0), (10, 0), (11, 3)
+        )
+
+    async def test_a_window_with_no_rows_draws_no_series(self):
+        """Seven zero bars would look broken; the page hides the chart instead."""
+        metrics = await dm.collect_dashboard_metrics(
+            [_FakeConfig("user", _FakeService(points=[]))],  # type: ignore[arg-type]
+            now=datetime(2026, 8, 11, 12, 0),
+        )
+
+        assert metrics.growth_by_day == []
+
+    async def test_a_day_after_today_is_not_dropped(self):
+        """A database session outside UTC can stamp rows ahead of the app."""
+        metrics = await dm.collect_dashboard_metrics(
+            [_FakeConfig("user", _FakeService(points=_points((12, 2))))],  # type: ignore[arg-type]
+            now=datetime(2026, 8, 11, 23, 0),
+        )
+
+        assert metrics.growth_by_day[-1] == _points((12, 2))[0]
+        assert len(metrics.growth_by_day) == 8
 
     async def test_growth_total_sums_the_points(self):
         configs = [
