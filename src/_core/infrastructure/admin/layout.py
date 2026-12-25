@@ -119,28 +119,33 @@ def admin_layout(
     # Not ``elevated``: the shell separates chrome from content with a hairline
     # border (--admin-chrome-border), so Quasar's header shadow is a second,
     # competing separator (#365).
-    with ui.header().classes(f"items-center justify-between {AdminClasses.HEADER}"):
+    # One line at every width (#448 D10): the brand takes what is left and
+    # truncates, the controls keep their own width. Below ``sm`` the row gap and
+    # the control padding tighten so the brand name still fits a 390px screen.
+    with ui.header(wrap=False).classes(
+        f"no-wrap items-center justify-between {AdminClasses.HEADER}"
+    ):
         # Brand: a hamburger + an icon standing in for a project logo (swap for
         # ui.image in a fork) + the brand name. The hamburger is mobile-only
         # (``lt-md``): below the breakpoint Quasar overlays the drawer and the
         # in-drawer collapse control is hidden with it, so a header trigger is
         # the only way to reopen. On desktop the in-drawer control owns this.
-        with ui.row().classes(f"items-center q-gutter-sm {AdminClasses.BRAND}"):
+        with ui.row().classes(
+            f"col min-w-0 no-wrap items-center q-gutter-sm max-sm:gap-0 {AdminClasses.BRAND}"
+        ):
             ui.button(icon="menu", on_click=_toggle_nav).props(
                 'flat dense aria-label="Toggle navigation"'
             ).classes("lt-md")
             ui.icon("smart_toy").classes("text-h5")
-            ui.label(settings.admin_brand_name).classes("text-h6")
-        with ui.row().classes("items-center q-gutter-xs"):
+            ui.label(settings.admin_brand_name).classes("text-h6 ellipsis")
+        with ui.row().classes(
+            "col-auto no-wrap items-center q-gutter-xs "
+            "max-sm:gap-0 max-sm:[&_.q-btn]:px-2!"
+        ):
             render_dark_mode_toggle()
             username = session.username if session else _app_username()
             if username:
-                with ui.button(username, icon="account_circle").props("flat"):
-                    with ui.menu():
-                        ui.menu_item(
-                            "Change Password",
-                            lambda: ui.navigate.to("/admin/change-password"),
-                        )
+                _render_account_menu(username)
             ui.button(
                 icon="logout",
                 on_click=_handle_logout,
@@ -196,6 +201,24 @@ def admin_layout(
                     target="/admin/audit-log",
                     active=current_domain == "audit_log",
                 )
+
+
+def _render_account_menu(username: str) -> None:
+    """Account button and its menu.
+
+    Below ``sm`` there is no room for the name beside the icon (#448 D10), so it
+    moves into the menu; the button keeps it as its accessible name.
+    """
+    button = ui.button(icon="account_circle").props("flat")
+    button.props["aria-label"] = f"Account menu for {username}"
+    with button:
+        ui.label(username).classes("gt-xs q-ml-sm")
+        with ui.menu():
+            ui.label(username).classes(f"lt-sm q-px-md q-py-sm {AdminClasses.MUTED}")
+            ui.menu_item(
+                "Change Password",
+                lambda: ui.navigate.to("/admin/change-password"),
+            )
 
 
 def _nav_section(title: str) -> None:
