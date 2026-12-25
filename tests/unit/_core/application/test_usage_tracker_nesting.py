@@ -7,6 +7,8 @@ because existing call sites do not change.
 from __future__ import annotations
 
 import asyncio
+import gc
+from collections.abc import AsyncGenerator
 
 import pytest
 
@@ -163,11 +165,87 @@ async def test_closing_in_another_task_neither_raises_nor_leaks() -> None:
 
     async def close_then_call() -> None:
         await streamed.__aexit__(None, None, None)
-        async with _track("after-close", recorder):
+        async with _track("after-close-in-closing-task", recorder):
             pass
 
     await streamed.__aenter__()
-    # The new task starts from a copy of this context, with "streamed" current.
+    # The new task runs in a copy of this context, so nothing it sets there can
+    # reach the task that opened the call.
     await asyncio.create_task(close_then_call())
+    async with _track("after-close-in-opening-task", recorder):
+        pass
 
-    assert recorder.parents == {"streamed": None, "after-close": None}
+    assert recorder.parents == {
+        "streamed": None,
+        "after-close-in-closing-task": None,
+        "after-close-in-opening-task": None,
+    }
+
+
+async def _stream(call_id: str, recorder: _Recorder) -> AsyncGenerator[int]:
+    async with _track(call_id, recorder):
+        yield 1
+        yield 2
+
+
+async def test_abandoned_stream_is_not_the_parent_of_later_calls() -> None:
+    recorder = _Recorder()
+
+    async for _ in _stream("abandoned", recorder):
+        break
+    # asyncio closes the dropped generator from a task of its own. That close
+    # writes no row, because GeneratorExit is not an Exception.
+    gc.collect()
+    await asyncio.sleep(0.01)
+    async with _track("later", recorder):
+        pass
+
+    assert recorder.parents == {"later": None}
+
+
+async def test_overlapping_streams_closed_in_opening_order_do_not_leak() -> None:
+    recorder = _Recorder()
+    first, second = _stream("first", recorder), _stream("second", recorder)
+
+    await anext(first)
+    await anext(second)
+    await first.aclose()
+    await second.aclose()
+    async with _track("later", recorder):
+        pass
+
+    assert recorder.parents == {"later": None}
+
+
+async def test_background_call_started_after_its_parent_ended_skips_it() -> None:
+    """Only a call that is still open can be a parent."""
+    recorder = _Recorder()
+    child_ended = asyncio.Event()
+    root_ended = asyncio.Event()
+
+    async def background() -> None:
+        async with _track("while-child-is-open", recorder):
+            pass
+        await child_ended.wait()
+        async with _track("after-child-ended", recorder):
+            pass
+        await root_ended.wait()
+        async with _track("after-root-ended", recorder):
+            pass
+
+    async with _track("root", recorder):
+        async with _track("child", recorder):
+            task = asyncio.create_task(background())
+            await asyncio.sleep(0)
+        child_ended.set()
+        await asyncio.sleep(0.01)
+    root_ended.set()
+    await task
+
+    assert recorder.parents == {
+        "root": None,
+        "child": "root",
+        "while-child-is-open": "child",
+        "after-child-ended": "root",
+        "after-root-ended": None,
+    }

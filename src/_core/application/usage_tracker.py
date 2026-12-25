@@ -25,12 +25,34 @@ _logger = structlog.stdlib.get_logger("src._core.application.usage_tracker")
 
 RecorderCallable = Callable[[AgentUsageRecord], Awaitable[AgentUsageRecord]]
 
-# The tracked call currently running, so a call started inside it can record it
-# as its parent. asyncio copies the context into every task, which is what keeps
-# siblings under ``asyncio.gather`` from seeing each other.
-_current_call_id: ContextVar[str | None] = ContextVar(
-    "agent_usage_current_call_id", default=None
+
+class _CallFrame:
+    """One tracked call in the chain of calls enclosing the current code."""
+
+    __slots__ = ("call_id", "closed", "parent")
+
+    def __init__(self, call_id: str, parent: _CallFrame | None) -> None:
+        self.call_id = call_id
+        self.parent = parent
+        self.closed = False
+
+
+# asyncio copies the context into every task, which keeps siblings under
+# ``asyncio.gather`` from seeing each other. The copies share the frame objects,
+# so closing a call is visible in every context that inherited it. That is why
+# the variable is never reset: a stream may be closed in another task, or out of
+# order, where a reset could not reach the context that opened it.
+_latest_frame: ContextVar[_CallFrame | None] = ContextVar(
+    "agent_usage_latest_frame", default=None
 )
+
+
+def _open_frame() -> _CallFrame | None:
+    """The nearest enclosing call that has not ended."""
+    frame = _latest_frame.get()
+    while frame is not None and frame.closed:
+        frame = frame.parent
+    return frame
 
 
 class AgentUsageCapture:
@@ -148,15 +170,21 @@ async def track_agent_usage(
 
     A call started inside this block records this call as its
     ``parent_call_id`` with no change at its call site. The link is in-process
-    only: it does not cross a message broker. A generator that holds this block
-    open across ``yield`` stays the current call for its consumer too, so
-    collect a stream's child calls inside the generator.
+    only: it does not cross a message broker.
+
+    Only a call that is still open can be a parent. A call that a background
+    task starts after this block has ended records the nearest enclosing call
+    that is still open, or no parent. A generator that holds this block open
+    across ``yield`` is also the parent of calls its consumer makes until the
+    generator is closed, so close a stream (``aclose()``) before making
+    unrelated calls.
     """
 
-    parent_call_id = _current_call_id.get()
+    parent = _open_frame()
+    frame = _CallFrame(call_id, parent)
     capture = AgentUsageCapture(
         call_id=call_id,
-        parent_call_id=parent_call_id,
+        parent_call_id=parent.call_id if parent else None,
         agent_name=agent_name,
         model=model,
         recorder=recorder,
@@ -168,7 +196,7 @@ async def track_agent_usage(
         span_id=span_id,
         strict_record=strict_record,
     )
-    _current_call_id.set(call_id)
+    _latest_frame.set(frame)
     try:
         yield capture
     except Exception as exc:
@@ -207,10 +235,7 @@ async def track_agent_usage(
                 status="agent_success",
             )
     finally:
-        # Not ``ContextVar.reset(token)``: a streamed call may be closed in
-        # another task, where the token is invalid and ``reset`` would raise.
-        if _current_call_id.get() == call_id:
-            _current_call_id.set(parent_call_id)
+        frame.closed = True
 
 
 async def _record_usage(

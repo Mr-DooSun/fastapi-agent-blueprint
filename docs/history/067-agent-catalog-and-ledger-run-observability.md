@@ -153,6 +153,11 @@ The owner approved #453 for execution and confirmed every open default as propos
   reader must show a call whose parent row is missing instead of dropping it. The link
   is in-process: it does not cross a message broker. Rows older than migration 0012
   stay `NULL`.
+  - Only a call that is still open can be a parent. A call that a background task
+    starts after its enclosing call has ended links to the nearest enclosing call that
+    is still open, or stays `NULL`.
+  - A streamed call stays open until its generator is closed. Calls its consumer makes
+    before then link to it.
 - **Evidence limits.** Decision 2 is implemented by #454; Decisions 3–5 are not
   implemented yet. Each ticket must attach its own verification: tests, a migration
   safety scan, an e2e run whose call tree has at least three nodes, and admin
