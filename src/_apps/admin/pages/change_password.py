@@ -34,7 +34,7 @@ async def change_password_page():
 
     admin_layout(page_configs, current_domain="", session=session)
 
-    with ui.card().classes("w-96 q-mx-auto q-mt-xl"):
+    with ui.card().classes("w-96 max-w-full q-mx-auto q-mt-xl"):
         if is_forced:
             ui.label("Password Change Required").classes("text-h5 q-mb-sm")
             ui.label("You must set a new password before continuing.").classes(
