@@ -5,6 +5,7 @@ ALLOWED_IMPORT_ROOTS = {
     "__future__",
     "collections",
     "contextlib",
+    "contextvars",
     "datetime",
     "decimal",
     "time",

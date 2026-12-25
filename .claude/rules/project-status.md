@@ -1,6 +1,6 @@
 # Project Status
 
-> Last synced: 2026-11-16 via #447
+> Last synced: 2026-12-26 via #454
 
 ## Current Version Context
 - Latest release: v0.12.0 (2026-11-07)
@@ -37,6 +37,7 @@ Narrative belongs in
 |---------|-------|--------|
 | Prompt provider contract: inline personas, code-owned boundary tail composed last | #447 (ADR 066) | Real agent calls record prompt_name/source; DB-backed operator editing is a follow-up |
 | Prompt store: /admin/prompts, `prompts` permission, append-only versions, audited | #451 (ADR 066) | Migration 0011; ledger records self + name@version; grant `prompts` to existing admins |
+| Ledger parent linkage: nested agent calls record `parent_call_id` automatically | #454 (ADR 067) | Migration 0012; groundwork for the agent catalog and call tree (#455-#457) |
 
 ## Architecture Violation Status
 - Domain → Infrastructure import: CLEAN

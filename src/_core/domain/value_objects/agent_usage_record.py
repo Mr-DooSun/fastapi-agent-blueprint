@@ -26,6 +26,14 @@ class AgentUsageRecord(ValueObject):
     """
 
     call_id: str = Field(..., min_length=1, max_length=64)
+    parent_call_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description=(
+            "call_id of the agent call this one ran inside; None for a "
+            "top-level call (ADR 067)."
+        ),
+    )
     request_id: str | None = Field(default=None, max_length=128)
     org_id: str | None = Field(default=None, max_length=64)
     agent_name: str = Field(..., min_length=1, max_length=100)

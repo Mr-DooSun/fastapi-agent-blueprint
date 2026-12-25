@@ -79,6 +79,9 @@ class AiUsageModel(Base):
         autoincrement=True,
     )
     call_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Not a foreign key: a row is written when its call ends, so a child is
+    # stored before its parent, and a cancelled parent is never stored at all.
+    parent_call_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     request_id: Mapped[str | None] = mapped_column(String(128), index=True)
     org_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     agent_name: Mapped[str] = mapped_column(String(100), nullable=False)
