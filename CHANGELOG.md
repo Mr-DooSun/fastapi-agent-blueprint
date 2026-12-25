@@ -20,13 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the setup wizard receives every key. Holding it means changing agent behaviour
   in production — grant it narrowly.
 - **Grant `agents` to the admins who should see the agent catalog** (#456). The same
-  rule applies: existing admins do not receive the new key. It changes no data, but
+  rule applies: existing admins do not receive the new key. It edits nothing, but
   "Run sample" makes real, billable LLM calls where an LLM is configured.
 - **Rolling back after a sample run hides the audit log** (#456). Versions without the
   `AGENT_SAMPLE_RUN` action cannot read an audit entry that has it, so `/admin/audit-log`
-  shows "An unexpected error occurred" and no rows. The entries stay in the database and
-  new ones are still written; the page works again once you return to this version or
-  the sample-run entries pass `AUDIT_LOG_RETENTION_DAYS`.
+  shows "An unexpected error occurred" and no rows. The entries stay in the database, new
+  ones are still written, and all of them are listed again once you return to this
+  version.
 
 ### Added
 

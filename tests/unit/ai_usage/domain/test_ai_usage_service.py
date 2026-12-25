@@ -30,6 +30,9 @@ class MockAiUsageRepository(FakeRepositoryBase[AiUsageDTO]):
     async def select_usage_logs(self, **kwargs):
         return [make_ai_usage_dto()], 1
 
+    async def select_recent_top_level_calls(self, *, limit):
+        return [make_ai_usage_dto() for _ in range(limit)]
+
     async def select_usage_summary(self, **kwargs):
         return AiUsageSummaryDTO(
             call_count=1,
@@ -110,3 +113,12 @@ async def test_delete_is_rejected_for_append_only_usage():
 
     with pytest.raises(AiUsageImmutableException):
         await service.delete_data_by_data_id(data_id=1)
+
+
+@pytest.mark.asyncio
+async def test_get_recent_top_level_calls_passes_the_limit():
+    service = AiUsageService(ai_usage_repository=MockAiUsageRepository())
+
+    calls = await service.get_recent_top_level_calls(limit=3)
+
+    assert len(calls) == 3
