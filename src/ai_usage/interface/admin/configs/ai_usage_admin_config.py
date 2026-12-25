@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-from src._core.infrastructure.admin.base_admin_page import (
-    BaseAdminPage,
-    ColumnConfig,
-    HeaderLink,
-)
+from src._core.infrastructure.admin.base_admin_page import ColumnConfig, HeaderLink
+from src.ai_usage.interface.admin.pages.ai_usage_rendering import AiUsageAdminPage
 
-ai_usage_admin_page = BaseAdminPage(
+ai_usage_admin_page = AiUsageAdminPage(
     domain_name="ai_usage",
     display_name="AI Usage",
     icon="query_stats",

@@ -7,7 +7,7 @@ selection stay in the caller (e.g. BaseAdminPage) — this builder only renders.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection, Mapping
 from typing import Any
 
 from nicegui import ui
@@ -65,6 +65,20 @@ def _sized_columns(column_defs: list[dict], col_def: dict) -> list[dict]:
     return columns
 
 
+# The look of ``ui.link``, for a cell that opens its own page.
+_LINK_CELL_CLASSES = ("nicegui-link", "cursor-pointer")
+
+
+def _with_link_style(columns: list[dict], linked_fields: Collection[str]) -> list[dict]:
+    """Style the cells of ``linked_fields`` that hold a value as links."""
+    return [
+        {**column, "cellClassRules": dict.fromkeys(_LINK_CELL_CLASSES, "!!value")}
+        if column.get("field") in linked_fields
+        else column
+        for column in columns
+    ]
+
+
 def data_grid(
     column_defs: list[dict],
     row_data: list[dict],
@@ -72,6 +86,7 @@ def data_grid(
     compact: bool = False,
     auto_height: bool = False,
     row_click_to: Callable[[dict], str] | None = None,
+    link_columns: Mapping[str, Callable[[str], str]] | None = None,
     on_cell_click: Callable[[Any], Any] | None = None,
     on_row_click: Callable[[Any], Awaitable[None]] | Callable[[Any], Any] | None = None,
     default_col_def: dict | None = None,
@@ -109,6 +124,9 @@ def data_grid(
     Click handling (all optional, async-safe):
     - ``row_click_to``: row dict → route; navigates on cellClicked (the common
       list→detail case).
+    - ``link_columns``: field → (cell value → route). Those cells look like links
+      and lead to their own route instead of the row's. A cell without a value is
+      not a link and behaves like the rest of the row.
     - ``on_cell_click`` / ``on_row_click``: raw handlers (sync or async) for the
       cellClicked / rowClicked events (e.g. opening a detail dialog).
 
@@ -118,7 +136,9 @@ def data_grid(
     """
     col_def = {**_SHARED_DEFAULT_COL_DEF, **(default_col_def or {})}
     options: dict[str, Any] = {
-        "columnDefs": _sized_columns(column_defs, col_def),
+        "columnDefs": _with_link_style(
+            _sized_columns(column_defs, col_def), link_columns or {}
+        ),
         "rowData": row_data,
         "rowHeight": AdminMetrics.GRID_ROW_HEIGHT,
         "defaultColDef": col_def,
@@ -142,12 +162,16 @@ def data_grid(
             f"height: {_GRID_HEADER_HEIGHT + visible_rows * AdminMetrics.GRID_ROW_HEIGHT + _GRID_BORDER_HEIGHT}px"
         )
 
-    if row_click_to is not None:
-        grid.on(
-            "cellClicked",
-            lambda e: ui.navigate.to(row_click_to(e.args["data"])),
-            args=_CLICK_EVENT_ARGS,
-        )
+    if row_click_to is not None or link_columns:
+
+        def open_route(e: Any) -> None:
+            cell_route = (link_columns or {}).get(e.args["colId"])
+            if cell_route is not None and e.args["value"]:
+                ui.navigate.to(cell_route(e.args["value"]))
+            elif row_click_to is not None:
+                ui.navigate.to(row_click_to(e.args["data"]))
+
+        grid.on("cellClicked", open_route, args=_CLICK_EVENT_ARGS)
     elif on_cell_click is not None:
         grid.on("cellClicked", on_cell_click, args=_CLICK_EVENT_ARGS)
     if on_row_click is not None:

@@ -33,6 +33,10 @@ class AiUsageRepositoryProtocol(BaseRepositoryProtocol[AiUsageDTO], Protocol):
         self, *, limit: int
     ) -> list[AiUsageDTO]: ...
 
+    async def select_calls_by_request_id(
+        self, *, request_id: str, limit: int
+    ) -> tuple[list[AiUsageDTO], int]: ...
+
     async def select_usage_summary(
         self,
         *,

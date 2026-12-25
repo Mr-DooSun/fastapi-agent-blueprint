@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -62,6 +62,27 @@ class AiUsageDTO(BaseModel):
         ),
     )
     created_at: datetime = Field(..., description="Row creation timestamp")
+
+
+class AiUsageCallNodeDTO(BaseModel):
+    call: AiUsageDTO = Field(..., description="The recorded call")
+    depth: int = Field(..., description="Levels below the top of the tree")
+    parent_link: Literal["ok", "missing", "loop"] = Field(
+        default="ok",
+        description=(
+            "Why a call with a parent is at the top level: the parent is not among "
+            "the calls of the request, or the parent links form a loop"
+        ),
+    )
+
+
+class AiUsageCallTreeDTO(BaseModel):
+    nodes: list[AiUsageCallNodeDTO] = Field(
+        ..., description="Calls in display order: each parent before its children"
+    )
+    total_calls: int = Field(
+        ..., description="Recorded calls of the request, including any left out"
+    )
 
 
 class AiUsageSummaryDTO(BaseModel):

@@ -16,7 +16,8 @@ without it; only the diagram and the sample run are unavailable.
 
 Recent runs are readable with ``agents`` alone (ADR 067 Decision 5), so this page
 sends only what identifies a run. Tokens, cost, tenant, model and error codes stay
-behind the ``ai_usage`` permission.
+behind the ``ai_usage`` permission. An operator who holds it too gets a link from
+each run to its call tree (#457).
 """
 
 from __future__ import annotations
@@ -69,6 +70,7 @@ class SampleRun:
 # Set by ``src/_apps/admin/bootstrap.py``.
 page_configs: list[BaseAdminPage] = []
 runs_provider: Callable[[], _RunsReader] | None = None
+call_tree_path: Callable[[str], str] | None = None
 sample_runs: dict[str, SampleRun] = {}
 
 # Agents with a sample in progress in this process. The disabled button is not
@@ -99,8 +101,11 @@ async def agents_page() -> None:
     # Assigned once the section exists; the cards above it only call it later.
     runs_holder: ui.column
 
+    # Without the permission the link would only bounce to the dashboard.
+    link_runs = "ai_usage" in session.permissions
+
     async def refresh_runs() -> None:
-        await _render_recent_runs(runs_holder)
+        await _render_recent_runs(runs_holder, link_runs=link_runs)
 
     if not specs:
         with c.empty_state("hub"):
@@ -276,7 +281,7 @@ async def _audit_sample(name: str, *, failure_reason: str | None) -> None:
     )
 
 
-async def _render_recent_runs(holder: ui.column) -> None:
+async def _render_recent_runs(holder: ui.column, *, link_runs: bool) -> None:
     if runs_provider is None:
         calls = None
     else:
@@ -309,10 +314,16 @@ async def _render_recent_runs(holder: ui.column) -> None:
                         "headerName": "Request ID",
                         "field": "request_id",
                         "minWidth": 300,
+                        "valueFormatter": f"value || '{EMPTY_DISPLAY}'",
                     },
                 ],
                 [_run_row(call) for call in calls],
                 auto_height=True,
+                link_columns=(
+                    {"request_id": call_tree_path}
+                    if link_runs and call_tree_path is not None
+                    else None
+                ),
                 selection=None,
             )
 
@@ -324,5 +335,5 @@ def _run_row(call: AiUsageDTO) -> dict[str, Any]:
         "agent": call.agent_name,
         "status": call.status,
         "duration_ms": call.duration_ms,
-        "request_id": call.request_id or EMPTY_DISPLAY,
+        "request_id": call.request_id,
     }

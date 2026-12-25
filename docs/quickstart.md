@@ -99,9 +99,10 @@ sqlite3 -header -column quickstart.db \
 ```
 
 The admin shows the same workflow: open **Agents** (`/admin/agents`) for its diagram
-and latest runs, and press **Run sample** to run it once without a token. Sign in with
-an admin that holds the `agents` permission: the one the setup wizard creates, or
-`demoadmin` / `demoadmin123` from `make demo`.
+and latest runs, and press **Run sample** to run it once without a token. The request ID
+of a run opens its call tree: the four calls above with their status, tokens and
+duration. Sign in with an admin that holds the `agents` and `ai_usage` permissions: the
+one the setup wizard creates, or `demoadmin` / `demoadmin123` from `make demo`.
 
 ## What does `quickstart` actually configure?
 
