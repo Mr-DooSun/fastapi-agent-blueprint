@@ -163,6 +163,7 @@ class AdminClasses:
     # whatever follows it (#368). See _HELPER_CSS and components/data.py.
     GRID_AUTO: Final = "admin-grid-auto"
     CHART: Final = "admin-chart"
+    DIAGRAM: Final = "admin-diagram"
     PAGINATION: Final = "admin-pagination"
     EMPTY_STATE: Final = "admin-empty-state"
     LOGIN_BG: Final = "admin-login-bg"
@@ -463,6 +464,32 @@ body {
 .admin-chart {
   width: 100%;
   height: var(--admin-chart-height);
+}
+/* Mermaid writes its light palette into a <style> inside the SVG, scoped by an
+   id, so the edges are near-black on the dark card. `!important` is what lets
+   these outrank it, and using the tokens makes the diagram follow the toggle.
+   Colours only: Mermaid sizes each box to its own font, so another font here
+   cuts the labels off. */
+.admin-diagram svg {
+  display: block;
+  margin: 0 auto;
+}
+.admin-diagram .node rect.basic {
+  fill: var(--admin-bg) !important;
+  stroke: var(--admin-text-muted) !important;
+}
+.admin-diagram .nodeLabel {
+  color: inherit !important;
+}
+.admin-diagram path.transition,
+.admin-diagram marker path,
+.admin-diagram .node circle,
+.admin-diagram .node path {
+  stroke: var(--admin-text-muted) !important;
+}
+.admin-diagram marker path,
+.admin-diagram circle.state-start {
+  fill: var(--admin-text-muted) !important;
 }
 .admin-pagination {
   justify-content: flex-end;

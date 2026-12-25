@@ -1,6 +1,6 @@
 # Project Status
 
-> Last synced: 2026-12-26 via #455
+> Last synced: 2026-12-26 via #456
 
 ## Current Version Context
 - Latest release: v0.12.0 (2026-11-07)
@@ -39,6 +39,7 @@ Narrative belongs in
 | Prompt store: /admin/prompts, `prompts` permission, append-only versions, audited | #451 (ADR 066) | Migration 0011; ledger records self + name@version; grant `prompts` to existing admins |
 | Ledger parent linkage: nested agent calls record `parent_call_id` automatically | #454 (ADR 067) | Migration 0012; groundwork for the agent catalog and call tree (#455-#457) |
 | Agent registry + `research_assistant` workflow (`POST /v1/research-assistant/ask`) | #455 (ADR 067) | Needs `pydantic-ai`, no LLM keys; a domain can declare a sibling `{domain}_container` |
+| Agent catalog `/admin/agents`: diagram, recent runs, audited "Run sample" | #456 (ADR 067) | New fixed key `agents`; grant it to existing admins; the call-tree link is #457 |
 
 ## Architecture Violation Status
 - Domain → Infrastructure import: CLEAN

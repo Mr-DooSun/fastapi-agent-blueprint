@@ -45,3 +45,8 @@ def test_accounts_fixed_key_cannot_be_excluded_by_design():
     registry = AdminPermissionRegistry()
     assert "accounts" in registry.all_keys()
     assert registry.is_valid_key("accounts") is True
+
+
+def test_agents_is_a_fixed_key():
+    """The catalog has no domain to register it, so it must be pre-seeded (#456)."""
+    assert AdminPermissionRegistry().is_valid_key("agents") is True

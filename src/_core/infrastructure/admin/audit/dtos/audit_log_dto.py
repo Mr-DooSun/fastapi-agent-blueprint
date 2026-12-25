@@ -27,6 +27,9 @@ class AdminAction(StrEnum):
     PROMPT_VERSION_SAVE = "PROMPT_VERSION_SAVE"
     PROMPT_ACTIVATE = "PROMPT_ACTIVATE"
     PROMPT_REVERT = "PROMPT_REVERT"
+    # "Run sample" on /admin/agents (#456). record_id is the agent name;
+    # correlation_id is the request_id of the run's ai_usage ledger rows.
+    AGENT_SAMPLE_RUN = "AGENT_SAMPLE_RUN"
 
 
 class AuditResult(StrEnum):

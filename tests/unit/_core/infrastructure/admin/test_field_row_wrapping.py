@@ -33,3 +33,12 @@ def test_value_label_can_break_inside_an_unbroken_string(is_empty):
     value = [e for e in row.default_slot.children if isinstance(e, ui.label)][-1]
 
     assert "wrap-anywhere" in value.classes
+
+
+def test_value_can_link_to_another_page():
+    row = c.field_row("Prompts", "docs_answer", link_to="/admin/prompts")
+
+    (link,) = [e for e in row.default_slot.children if isinstance(e, ui.link)]
+
+    assert (link.text, link._props["href"]) == ("docs_answer", "/admin/prompts")
+    assert "wrap-anywhere" in link.classes

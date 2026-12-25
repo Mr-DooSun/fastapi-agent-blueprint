@@ -8,7 +8,7 @@
 > Derivable facts link to their source; preserve non-derivable policy and durable invariants.
 > Historical examples: [pre-lightweighting snapshot](../../history/archive/harness-context/project-dna.md).
 >
-> Last synced: 2026-12-26 via #455
+> Last synced: 2026-12-26 via #456
 
 ## Section Index
 §0 Project Scale and Design Philosophy |
@@ -361,6 +361,7 @@ Quickstart prints the seeded `admin / admin` credentials only when `ENV=quicksta
 - **Registration:** server bootstrap and Alembic model loading both register the model. Audit package `__init__` must not re-export the NiceGUI-dependent logger, keeping the minimal-install path clean.
 - **Instrumentation:** authenticate logs LOGIN; explicit user logout logs before session clear, while generic auth cleanup does not impersonate a logout. Account/setup/password write callbacks log results. `/admin/audit-log` requires `audit_log`; `log_reads=False` opts domains out of view events by default.
 - **Prompt store (#451):** `/admin/prompts` writes log `PROMPT_VERSION_SAVE` / `PROMPT_ACTIVATE` / `PROMPT_REVERT`, refused writes included. Text lives in append-only `prompt_version`; `prompt_active` is one pointer per name. Both are `_core` tables, registered like the audit model.
+- **Agent sample run (#456):** "Run sample" on `/admin/agents` logs `AGENT_SAMPLE_RUN`, refused and failed runs included. UI callbacks have no HTTP request, so one that starts tracked agent calls must bind its own `request_id`; there it equals the audit `correlation_id`.
 - **Retention:** `AUDIT_LOG_RETENTION_DAYS` is bounded 1–3650 (default 90). The decorated [cleanup task](../../../src/_apps/worker/tasks/audit_cleanup_task.py) can run from the optional scheduler, external cron or explicit enqueue; cleanup is an irreversible DELETE. Bootstrap wiring must cover worker, scheduler and InMemory producer paths. See [worker bootstrap](../../../src/_apps/worker/bootstrap.py) and [scheduler](../../../src/_apps/worker/scheduler.py).
 
 ## §12. S3 Vector Store Pattern

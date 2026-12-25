@@ -173,8 +173,20 @@ The owner approved #453 for execution and confirmed every open default as propos
     `{domain}_container` and receive the live one; a cycle or an unknown domain stops the
     boot. Making the store a process-wide global was the alternative; it was rejected
     because separate container trees, such as those in tests, would share documents.
-- **Evidence limits.** Decision 2 is implemented by #454 and Decisions 3–4 by #455;
-  Decision 5 is not implemented yet. Each ticket must attach its own verification: tests, a migration
+- **How the catalog page behaves (#456).**
+  - `agents` alone shows the recent runs, as Decision 5 says, but only what identifies
+    a run: start time, agent, status, duration and request ID. Tokens, cost, tenant,
+    model and error codes stay behind `ai_usage`. The page drops them on the server, so
+    they never reach the browser.
+  - A click arrives over a websocket, where no request ID is bound, so without help the
+    rows of a sample run would store `NULL`. "Run sample" therefore gives each run its
+    own ID, and the audit entry stores the same value as its correlation ID.
+  - One sample per agent runs at a time in a process. With several server processes,
+    each allows one.
+  - The sample question is fixed in code. Free text would make the page a chat client
+    that needs only a read permission.
+- **Evidence limits.** Decision 2 is implemented by #454, Decisions 3–4 by #455 and the
+  catalog half of Decision 5 by #456; the call tree is not implemented yet. Each ticket must attach its own verification: tests, a migration
   safety scan, an e2e run whose call tree has at least three nodes, and admin
   screenshots light/dark × 1440/390.
 - **Revisit when:**
