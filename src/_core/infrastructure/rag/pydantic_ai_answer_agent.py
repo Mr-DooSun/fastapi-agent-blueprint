@@ -15,16 +15,11 @@ from src._core.domain.protocols.agent_usage_recorder_protocol import (
 from src._core.domain.protocols.prompt_provider_protocol import (
     PromptProviderProtocol,
 )
-from src._core.exceptions.llm_exceptions import (
-    GuardrailBlocked,
-    PromptInjectionDetected,
-)
+from src._core.exceptions.llm_exceptions import PromptInjectionDetected
+from src._core.infrastructure.agent.registry import AgentSpec, register_agent
 from src._core.infrastructure.llm.guardrail_telemetry import log_guardrail_event
-from src._core.infrastructure.llm.guardrails import (
-    detect_prompt_injection,
-    find_prompt_leak,
-    scan_pii,
-)
+from src._core.infrastructure.llm.guardrails import detect_prompt_injection
+from src._core.infrastructure.llm.output_guard import check_agent_output
 from src._core.infrastructure.llm.prompt_boundaries import (
     RAG_INSTRUCTIONS_TAIL,
     compose_instructions,
@@ -52,12 +47,13 @@ _PERSONA: Final[LiteralString] = (
     "If the context doesn't contain the answer, say so plainly."
 )
 register_prompt(_PROMPT_NAME, _PERSONA)
-
-# PII token types precise enough to BLOCK on fabrication. ``email`` (``@`` anchor)
-# and ``ipv4`` (range-validated dotted quad) rarely collide with non-PII text;
-# ``phone`` is a bare digit run that collides with dates / invoice numbers / IDs,
-# so phone fabrication is logged but NOT blocked (codex completion-gate MEDIUM).
-_BLOCKING_PII_TYPES: Final[frozenset[str]] = frozenset({"email", "ipv4"})
+register_agent(
+    AgentSpec(
+        name=_AGENT_NAME,
+        description="Answers a question from retrieved document chunks.",
+        prompt_names=(_PROMPT_NAME,),
+    )
+)
 
 
 class _AgentAnswer(BaseModel):
@@ -176,72 +172,17 @@ class PydanticAIAnswerAgent:
 
         # Output guard (#197 Phase 3).
         if self._guardrails_enabled:
-            self._check_output(answer_text, chunks, instructions)
+            check_agent_output(
+                _logger,
+                agent=_AGENT_NAME,
+                output=answer_text,
+                # Every chunk field that reaches the prompt.
+                sources=[t for c in chunks for t in (c.source_title, c.content)],
+                instructions=instructions,
+            )
 
         citations = [CitationDTO.from_chunk(chunk) for chunk in chunks]
         return QueryAnswerDTO(answer=answer_text, citations=citations)
-
-    def _check_output(
-        self, answer_text: str, chunks: list[BaseChunkDTO], instructions: str
-    ) -> None:
-        """Block fabricated *precise* PII; log everything else.
-
-        PII fabrication = PII in the answer that is absent from every chunk
-        field that reaches the prompt (``source_title`` + ``content``).
-
-        Severity follows the precise-block / fuzzy-log doctrine BY PII TYPE:
-        ``email`` and ``ipv4`` have structural anchors (``@``, range-validated
-        dotted quad) → precise → BLOCK. ``phone`` is a bare digit run that
-        collides with dates, invoice numbers, and IDs → fuzzy → LOG-ONLY,
-        never block (a 422 on a legitimately-cited date would be a worse
-        outcome than missing an invented phone number). Verbatim prompt leak
-        is also log-only.
-
-        Only the count + token TYPES are logged — never the PII values.
-        """
-        context_pii: set[str] = set()
-        for chunk in chunks:
-            context_pii |= scan_pii(chunk.source_title)
-            context_pii |= scan_pii(chunk.content)
-
-        fabricated = scan_pii(answer_text) - context_pii
-        if fabricated:
-            blocking = {
-                token
-                for token in fabricated
-                if token.split(":", 1)[0] in _BLOCKING_PII_TYPES
-            }
-            fuzzy = fabricated - blocking
-            if fuzzy:
-                log_guardrail_event(
-                    _logger,
-                    agent=_AGENT_NAME,
-                    stage="output",
-                    rule="pii_fabrication_fuzzy",
-                    action="log",
-                    count=len(fuzzy),
-                    types=sorted({t.split(":", 1)[0] for t in fuzzy}),
-                )
-            if blocking:
-                log_guardrail_event(
-                    _logger,
-                    agent=_AGENT_NAME,
-                    stage="output",
-                    rule="pii_fabrication",
-                    action="block",
-                    count=len(blocking),
-                    types=sorted({t.split(":", 1)[0] for t in blocking}),
-                )
-                raise GuardrailBlocked()
-
-        if find_prompt_leak(answer_text, instructions):
-            log_guardrail_event(
-                _logger,
-                agent=_AGENT_NAME,
-                stage="output",
-                rule="prompt_leak",
-                action="log",
-            )
 
 
 def _format_prompt(question: str, chunks: list[BaseChunkDTO]) -> str:
