@@ -65,7 +65,12 @@ class {Consumer}Container(containers.DeclarativeContainer):
 ### 4. Verify App DI Container
 In `src/_apps/server/di/container.py`:
 - Verify that both domains are registered
-- Wire cross-container dependencies if needed
+- If the consumer needs the provider's live instance (process-local state, not a
+  repository it can build itself), declare
+  `{provider}_container = providers.DependenciesContainer()` in the consumer container.
+  `register_domain_containers` passes it in; `container.py` does not change. A cycle or
+  an unknown domain stops the boot. Reference:
+  `src/research_assistant/infrastructure/di/research_assistant_container.py`.
 
 ## Anti-patterns (Absolute Prohibitions)
 - Directly importing provider Service in consumer Service (inter-Service dependency is prohibited)

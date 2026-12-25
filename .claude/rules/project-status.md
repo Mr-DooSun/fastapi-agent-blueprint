@@ -1,11 +1,11 @@
 # Project Status
 
-> Last synced: 2026-12-26 via #454
+> Last synced: 2026-12-26 via #455
 
 ## Current Version Context
 - Latest release: v0.12.0 (2026-11-07)
 - Active domains: auth (customer JWT access/refresh token API, #4), user (reference domain — pure customer identity after #218; admin fields removed), admin_identity (admin/operator identity + separate JWT realm,
-  #218/ADR 049), classification (prototype), docs (RAG consumer example, #80), ai_usage (usage ledger, #75)
+  #218/ADR 049), classification (prototype), docs (RAG consumer example, #80), research_assistant (reference multi-agent workflow, #455), ai_usage (usage ledger, #75)
 - Contributor examples: `examples/todo/` (minimal CRUD, mirrors `src/user/` layout), `examples/blog/` (Protocol-based cross-domain DIP, #237), `examples/webhook_receiver/` (background worker task, #240),
   `examples/url_shortener/` (CRUD `link` domain + Taskiq cleanup worker sharing one `LinkService`, #239), `examples/simple_chatbot/` (first real-LLM example — stateless PydanticAI Agent, `StubChatbot` fallback, #249),
   `examples/chatbot_with_memory/` (multi-turn session memory replayed via PydanticAI `message_history`, `StubChatbotMemory` fallback, #255), `examples/chatbot_with_guardrails/` (shared runtime guardrails around a
@@ -38,6 +38,7 @@ Narrative belongs in
 | Prompt provider contract: inline personas, code-owned boundary tail composed last | #447 (ADR 066) | Real agent calls record prompt_name/source; DB-backed operator editing is a follow-up |
 | Prompt store: /admin/prompts, `prompts` permission, append-only versions, audited | #451 (ADR 066) | Migration 0011; ledger records self + name@version; grant `prompts` to existing admins |
 | Ledger parent linkage: nested agent calls record `parent_call_id` automatically | #454 (ADR 067) | Migration 0012; groundwork for the agent catalog and call tree (#455-#457) |
+| Agent registry + `research_assistant` workflow (`POST /v1/research-assistant/ask`) | #455 (ADR 067) | Needs `pydantic-ai`, no LLM keys; a domain can declare a sibling `{domain}_container` |
 
 ## Architecture Violation Status
 - Domain → Infrastructure import: CLEAN

@@ -61,6 +61,43 @@ citations. The default embedder uses keyword matching and the answer agent
 returns a templated response: these are deterministic stubs, not external model
 calls. Both scripts check response success and exit with failure on a failed request.
 
+## Run the multi-agent workflow
+
+`POST /v1/research-assistant/ask` classifies a question, retrieves documents,
+summarises them and writes an answer, with one agent per step. It needs the
+`pydantic-ai` package but no LLM credentials: without `LLM_*` settings every agent
+runs on PydanticAI's test model, so the answer text is a placeholder and only the
+citations are real. `make quickstart` does not install the package, and the endpoint
+returns `503` there. Stop that server and start it like this instead:
+
+```bash
+cp -n _env/quickstart.env.example _env/quickstart.env
+uv sync --extra admin --extra pydantic-ai
+uv run python run_server_local.py --env quickstart
+```
+
+In a second terminal, seed the documents and ask:
+
+```bash
+make demo-rag
+TOKEN=$(curl -sS -X POST http://127.0.0.1:8001/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"alice","password":"secret123"}' \
+  | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['accessToken'])")
+curl -sS -X POST http://127.0.0.1:8001/v1/research-assistant/ask \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"question":"How does FastAPI validate requests?"}' | python3 -m json.tool
+```
+
+One request writes four rows to the usage ledger. The `research_assistant` row is the
+parent; `classification`, `docs_answer` and `research_summary` carry its `call_id` as
+`parent_call_id`:
+
+```bash
+sqlite3 -header -column quickstart.db \
+  "SELECT agent_name, call_id, parent_call_id, status FROM ai_usage_log ORDER BY id DESC LIMIT 4"
+```
+
 ## What does `quickstart` actually configure?
 
 `make quickstart` loads [`_env/quickstart.env`](../_env/quickstart.env.example)

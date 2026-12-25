@@ -22,6 +22,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Agent registry and a reference multi-agent workflow (#455, ADR 067).
+  `register_agent(AgentSpec(...))` records each agent's description, prompts,
+  sub-agents and optional graph; `docs_answer`, `classification` and the two new
+  agents register. The new `research_assistant` domain serves
+  `POST /v1/research-assistant/ask` (customer JWT): a `pydantic-graph` flow
+  classify → retrieve → summarise → answer that reuses the classifier and the docs
+  RAG. One run writes four ledger rows, three of them linked to the workflow's row by
+  `parent_call_id`. It needs the `pydantic-ai` extra but no LLM credentials; without
+  the extra the server boots as before and the endpoint returns `503`. `/admin/prompts`
+  lists the new prompts `research_assistant` and `research_summary`.
+  [How to try it](docs/quickstart.md#run-the-multi-agent-workflow).
+- A domain container can declare `{domain}_container = providers.DependenciesContainer()`
+  to receive another domain's live container (#455). An unknown domain or a cycle stops
+  the boot with `DomainWiringError`. Domains that declare nothing are wired as before.
+
 - Parent linkage in the AI usage ledger (#454, ADR 067). An agent call started
   inside another tracked call records that call's `call_id` as `parent_call_id`,
   so the calls of one request form a tree. `track_agent_usage` does this through a

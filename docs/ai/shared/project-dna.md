@@ -8,7 +8,7 @@
 > Derivable facts link to their source; preserve non-derivable policy and durable invariants.
 > Historical examples: [pre-lightweighting snapshot](../../history/archive/harness-context/project-dna.md).
 >
-> Last synced: 2026-11-06 via #414 B1/B4/B5
+> Last synced: 2026-12-26 via #455
 
 ## Section Index
 §0 Project Scale and Design Philosophy |
@@ -163,7 +163,9 @@ Storage uses enabled/disabled Selectors with lazy factories in [CoreContainer](.
 
 ### App-level Container (Auto-discovery)
 
-Domain containers are `DeclarativeContainer`; app containers use `DynamicContainer` factory functions. [server container](../../../src/_apps/server/di/container.py) uses [discover_domains / load_domain_container](../../../src/_core/infrastructure/discovery.py) to register valid domains. Adding a domain requires no manual app-level container/bootstrap registration.
+Domain containers are `DeclarativeContainer`; app containers use `DynamicContainer` factory functions. [server container](../../../src/_apps/server/di/container.py) uses [register_domain_containers](../../../src/_core/infrastructure/discovery.py) to register valid domains. Adding a domain requires no manual app-level container/bootstrap registration.
+
+To share another domain's live instance, declare its container ([procedure](skills/add-cross-domain.md)).
 
 ### Broker Selection Pattern (Runtime Configuration)
 
@@ -402,6 +404,8 @@ Use [text utilities](../../../src/_core/common/text_utils.py); their splitter al
 ### Model Factory
 
 [build_llm_model](../../../src/_core/infrastructure/llm/model_factory.py) produces a model for an infrastructure adapter, never a domain Service. Canonical wiring: [ClassifierProtocol](../../../src/classification/domain/protocols/classifier_protocol.py) → [PydanticAIClassifier](../../../src/classification/infrastructure/classifier/pydantic_ai_classifier.py) / [StubClassifier](../../../src/classification/infrastructure/classifier/stub_classifier.py) → [Selector](../../../src/classification/infrastructure/di/classification_container.py). Domain Services consume the Protocol; agents are reusable and created once at adapter init. Model formats/credentials live in [provider helpers](../../../src/_core/infrastructure/ai/providers.py) and Settings. `LLMConfig` stays a frozen domain VO constructed in the factory. Structural prompt rules below remain canonical; read the adapter for formatting mechanics.
+
+Every agent calls [register_agent](../../../src/_core/infrastructure/agent/registry.py) (ADR 067).
 
 ### Prompt-injection guardrails (#197)
 

@@ -158,8 +158,23 @@ The owner approved #453 for execution and confirmed every open default as propos
     is still open, or stays `NULL`.
   - A streamed call stays open until its generator is closed. Calls its consumer makes
     before then link to it.
-- **Evidence limits.** Decision 2 is implemented by #454; Decisions 3–5 are not
-  implemented yet. Each ticket must attach its own verification: tests, a migration
+- **How the reference workflow is built (#455).**
+  - `research_assistant` is the workflow agent: its ledger row covers the whole run and
+    holds the final answer call. `classification` and `docs_answer` are the two existing
+    agents, reused with their own prompts; `research_summary` is new. All three are its
+    children, so one run writes four rows.
+  - Agents do not share a usage object (`agent.run(usage=ctx.usage)`, the pattern in the
+    PydanticAI delegation docs). A shared object accumulates, so later rows would repeat
+    earlier tokens and ledger totals would count them more than once.
+  - `AgentSpec.graph` is a loader, not a graph. The catalog is therefore complete without
+    `pydantic-graph`; calling the loader there raises `ImportError`.
+  - The in-memory vector store is state inside the docs container, so a consumer that
+    built its own store would search an empty one. A domain container may declare
+    `{domain}_container` and receive the live one; a cycle or an unknown domain stops the
+    boot. Making the store a process-wide global was the alternative; it was rejected
+    because separate container trees, such as those in tests, would share documents.
+- **Evidence limits.** Decision 2 is implemented by #454 and Decisions 3–4 by #455;
+  Decision 5 is not implemented yet. Each ticket must attach its own verification: tests, a migration
   safety scan, an e2e run whose call tree has at least three nodes, and admin
   screenshots light/dark × 1440/390.
 - **Revisit when:**

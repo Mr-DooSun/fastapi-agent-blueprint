@@ -98,7 +98,7 @@ infrastructure clients.
 |---|---|---|
 | **AWS S3 Vectors** | Managed vector index backend for semantic search | Available |
 | **OpenAI / Bedrock embeddings** | Pluggable embedding backends via config | Available |
-| **PydanticAI** | Structured LLM orchestration (Agent + typed outputs) | Available (classification domain) |
+| **PydanticAI** | Structured LLM orchestration (Agent + typed outputs) | Available (classification, docs and research_assistant domains) |
 | **FastMCP** | MCP server — expose domain services as AI-agent tools | Planned ([#18](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18)) |
 
 ### Core
