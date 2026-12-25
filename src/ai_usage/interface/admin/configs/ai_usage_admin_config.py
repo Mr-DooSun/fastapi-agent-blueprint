@@ -3,6 +3,7 @@ from __future__ import annotations
 from src._core.infrastructure.admin.base_admin_page import (
     BaseAdminPage,
     ColumnConfig,
+    HeaderLink,
 )
 
 ai_usage_admin_page = BaseAdminPage(
@@ -59,4 +60,5 @@ ai_usage_admin_page = BaseAdminPage(
     default_sort_field="id",
     default_sort_order="desc",
     readonly=True,
+    header_links=[HeaderLink("Summary", "/admin/ai_usage/summary", "insights")],
 )

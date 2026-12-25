@@ -86,3 +86,33 @@ def test_get_service_calls_provider():
     config._service_provider = lambda: sentinel
 
     assert config._get_service() is sentinel
+
+
+@pytest.mark.parametrize("with_link", [True, False])
+def test_list_header_renders_the_configured_links(monkeypatch, with_link):
+    """``header_links`` is how a list page reaches its sub-screens (#448 D7)."""
+    pytest.importorskip("nicegui")
+    from nicegui import ui
+    from nicegui.client import Client
+    from nicegui.events import ClickEventArguments, handle_event
+    from nicegui.page import page as Page
+
+    from src._core.infrastructure.admin.base_admin_page import HeaderLink
+
+    visited: list[str] = []
+    monkeypatch.setattr(ui.navigate, "to", visited.append)
+    links = [HeaderLink("Summary", "/admin/test/summary", "insights")]
+    config = _make_page_config(header_links=links if with_link else [])
+
+    with Client(Page("/_header_links_test")) as client:
+        config.render_list_header()
+        buttons = [e for e in client.elements.values() if isinstance(e, ui.button)]
+        assert [b.text for b in buttons] == (["Summary"] if with_link else [])
+        for button in buttons:
+            for listener in button._event_listeners.values():
+                handle_event(
+                    listener.handler,
+                    ClickEventArguments(sender=button, client=client),
+                )
+
+    assert visited == (["/admin/test/summary"] if with_link else [])
