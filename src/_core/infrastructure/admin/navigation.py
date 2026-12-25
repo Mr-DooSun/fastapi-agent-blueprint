@@ -5,7 +5,8 @@ that starts with "/", so an absolute admin path took a direct visit at
 ``/admin/...`` to ``/api/admin/...``. A relative URL is left alone: the browser
 resolves it against the page it is on and keeps the prefix the visitor came
 through. Admin code therefore goes somewhere only through :func:`navigate_to`
-and :func:`link`; ``test_navigation.py`` fails on any other way.
+and :func:`link`; ``test_navigation.py`` fails on the usual direct ways
+(``ui.navigate``, ``ui.link``, redirects, ``href=``), not on every indirect one.
 """
 
 from __future__ import annotations
@@ -72,9 +73,12 @@ def _log_refusal(path: str) -> None:
 def _is_admin_route(route: str) -> bool:
     if route != _ADMIN_ROOT and not route.startswith(f"{_ADMIN_ROOT}/"):
         return False
-    # Browsers read a backslash as a slash, drop control characters and resolve
-    # dot segments (also "%2e"), any of which can lead out of the admin UI.
-    if "\\" in route or any(ord(char) < 32 for char in route):
+    # Browsers read a backslash as a slash, drop control characters and outer
+    # spaces, end the path at "#" and resolve dot segments (also "%2e"), any of
+    # which can lead out of the admin UI.
+    if "\\" in route or "#" in route or route != route.strip():
+        return False
+    if any(ord(char) < 32 for char in route):
         return False
     return not any(
         segment.lower().replace("%2e", ".") in (".", "..")

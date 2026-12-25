@@ -186,8 +186,8 @@ page being viewed, so the visitor keeps the prefix they came through.
   `ui.navigate.history` and `href=` props fail `test_navigation.py`.
 - Builder arguments (`back_to`, `clickable_to`, `link_to`, `row_click_to`,
   `link_columns`, `HeaderLink.path`) take admin paths and go through the helper.
-- A path outside `/admin`, or one with `..` or a backslash, is refused: the page
-  stays and says so.
+- A path outside `/admin`, or one with `..`, a backslash, a `#` or an outer
+  space, is refused: the page stays and says so.
 - Quote values that come from data (`quote(value, safe="")`).
 
 ### `confirm_dialog` contract (important)

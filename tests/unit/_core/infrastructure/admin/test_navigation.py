@@ -185,6 +185,11 @@ def test_url_resolves_behind_a_proxy_that_strips_the_prefix(on_page, current):
         "/admin/.\t./v1",
         "/admin\\..\\v1",
         "/admin/\\evil.example",
+        # A "#" or an outer space ends the segment for the browser, not for us.
+        "/admin/..#x",
+        "/admin/.. ",
+        "/admin/user#top",
+        "/admin/user ",
     ],
 )
 def test_only_admin_paths_are_accepted(on_page, target):
