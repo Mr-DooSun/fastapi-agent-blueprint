@@ -52,7 +52,7 @@ async def test_ask_rejects_a_missing_empty_or_oversized_question(body: dict) -> 
     assert response.status_code == 422
 
 
-async def test_ask_without_the_extra_returns_503_with_only_the_install_hint() -> None:
+async def test_ask_without_the_extra_returns_a_generic_503() -> None:
     research = app.state.container.research_assistant_container()
     research.workflow.override(UnavailableResearchWorkflow())
     try:
@@ -64,10 +64,7 @@ async def test_ask_without_the_extra_returns_503_with_only_the_install_hint() ->
     assert response.status_code == 503
     assert response.json() == {
         "success": False,
-        "message": (
-            "The research assistant needs the pydantic-ai extra. "
-            "Install it with: uv sync --extra pydantic-ai"
-        ),
+        "message": "The research assistant is not available on this server.",
         "errorCode": "RESEARCH_WORKFLOW_UNAVAILABLE",
         "errorDetails": None,
     }

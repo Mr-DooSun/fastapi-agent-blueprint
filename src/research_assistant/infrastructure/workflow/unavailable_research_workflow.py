@@ -16,7 +16,11 @@ class UnavailableResearchWorkflow:
     """
 
     def __init__(self) -> None:
-        _logger.warning("research_workflow_unavailable", missing_extra="pydantic-ai")
+        _logger.warning(
+            "research_workflow_unavailable",
+            missing_extra="pydantic-ai",
+            install_with="uv sync --extra pydantic-ai",
+        )
 
     async def run(self, question: str) -> ResearchAnswerDTO:
         _ = question

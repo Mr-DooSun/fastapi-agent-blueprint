@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from structlog.testing import capture_logs
 
 from src.research_assistant.domain.dtos.research_dto import ResearchAnswerDTO
 from src.research_assistant.domain.exceptions.research_exceptions import (
@@ -40,3 +41,13 @@ async def test_unavailable_workflow_raises_503() -> None:
     with pytest.raises(ResearchWorkflowUnavailableException) as exc:
         await ResearchAssistantService(workflow).ask("How?")
     assert exc.value.status_code == 503
+
+
+def test_install_hint_goes_to_the_server_log_only() -> None:
+    with capture_logs() as logs:
+        UnavailableResearchWorkflow()
+    [entry] = logs
+    assert entry["log_level"] == "warning"
+    assert entry["event"] == "research_workflow_unavailable"
+    assert entry["install_with"] == "uv sync --extra pydantic-ai"
+    assert "uv sync" not in str(ResearchWorkflowUnavailableException())
