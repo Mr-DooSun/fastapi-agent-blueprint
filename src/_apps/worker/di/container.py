@@ -1,6 +1,6 @@
-from dependency_injector import containers, providers
+from dependency_injector import containers
 
-from src._core.infrastructure.discovery import discover_domains, load_domain_container
+from src._core.infrastructure.discovery import register_domain_containers
 
 
 def create_worker_container(core_container) -> containers.DynamicContainer:
@@ -13,14 +13,6 @@ def create_worker_container(core_container) -> containers.DynamicContainer:
     container = containers.DynamicContainer()
     container.core_container = core_container
 
-    for domain in discover_domains():
-        domain_container_cls = load_domain_container(domain)
-        setattr(
-            container,
-            f"{domain}_container",
-            providers.Container(
-                domain_container_cls, core_container=container.core_container
-            ),
-        )
+    register_domain_containers(container)
 
     return container

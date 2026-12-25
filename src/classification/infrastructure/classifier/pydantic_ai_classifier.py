@@ -13,6 +13,7 @@ from src._core.domain.protocols.prompt_provider_protocol import (
     PromptProviderProtocol,
 )
 from src._core.exceptions.llm_exceptions import PromptInjectionDetected
+from src._core.infrastructure.agent.registry import AgentSpec, register_agent
 from src._core.infrastructure.llm.guardrail_telemetry import log_guardrail_event
 from src._core.infrastructure.llm.guardrails import detect_prompt_injection
 from src._core.infrastructure.llm.prompt_boundaries import (
@@ -41,6 +42,13 @@ _PERSONA: Final[LiteralString] = (
     "Return your confidence score (0 to 1) and a brief reasoning."
 )
 register_prompt(_PROMPT_NAME, _PERSONA)
+register_agent(
+    AgentSpec(
+        name=_AGENT_NAME,
+        description="Classifies a text into one of the given categories.",
+        prompt_names=(_PROMPT_NAME,),
+    )
+)
 
 
 class PydanticAIClassifier:

@@ -15,7 +15,9 @@ no environment variable, and with nothing active it serves exactly the code text
 ## What can be edited
 
 Only the **persona** of a prompt that code registered — today `docs_answer` (the
-RAG answer agent) and `classification` (the classifier). The prompt-injection
+RAG answer agent), `classification` (the classifier), and `research_assistant` and
+`research_summary` (the research workflow and its summariser). The research workflow
+also calls the first two, so editing them changes its results as well. The prompt-injection
 rules that agents append after the persona are fixed in code and cannot be edited
 here; whatever the persona says, those rules run last. Text must be non-empty and
 at most 8000 characters.
