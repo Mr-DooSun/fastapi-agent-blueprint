@@ -116,10 +116,7 @@ async def dashboard_page():
             .classes("full-width q-col-gutter-md items-start")
             .style(_COLUMNS_GAP)
         ):
-            with ui.column().classes("col-12 col-md-8 q-gutter-md"):
-                _render_stat_cards(metrics)
-                _render_ai_usage(metrics.ai_usage)
-                _render_growth(metrics)
+            _render_main_column(metrics)
             if show_infra:
                 with ui.column().classes("col-12 col-md-4"):
                     _render_infrastructure(metrics.infra)
@@ -133,8 +130,18 @@ async def dashboard_page():
 # ── Populated view ──
 
 
+def _render_main_column(metrics: DashboardMetrics) -> None:
+    # No ``q-gutter-*`` here or on the card rows: a gutter row inside a gutter
+    # column loses its negative margin and sits 16px off the other row (#448 D11).
+    # NiceGUI's own row/column gap does the spacing.
+    with ui.column().classes("col-12 col-md-8"):
+        _render_stat_cards(metrics)
+        _render_ai_usage(metrics.ai_usage)
+        _render_growth(metrics)
+
+
 def _render_stat_cards(metrics: DashboardMetrics) -> None:
-    with ui.row().classes("q-gutter-md q-mb-md"):
+    with ui.row():
         for dc in metrics.domain_counts:
             value = dc.count if dc.count is not None else _UNAVAILABLE
             c.stat_card(dc.display_name, value, icon=dc.icon)
@@ -171,7 +178,7 @@ def _render_ai_usage(usage: AiUsageMetrics) -> None:
             ui.label("Agent usage unavailable").classes(AdminClasses.MUTED)
             return
 
-        with ui.row().classes("q-gutter-md"):
+        with ui.row():
             c.stat_card("Calls", calls, icon="smart_toy")
             c.stat_card("Failures", failures, icon="error")
             rate = usage.failure_rate
