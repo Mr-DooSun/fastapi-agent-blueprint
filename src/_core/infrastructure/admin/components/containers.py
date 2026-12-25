@@ -51,10 +51,14 @@ def stat_card(label: str, value: str | int, *, icon: str | None = None) -> ui.ca
 
 
 def field_row(label: str, value: str, *, is_empty: bool = False) -> ui.row:
-    """One label/value detail row. ``value`` is pre-formatted by the caller."""
+    """One label/value detail row. ``value`` is pre-formatted by the caller.
+
+    The value may break anywhere: an unbroken string (a URL) would otherwise set
+    the row's minimum width and push the page past the viewport.
+    """
     with ui.row().classes("items-center q-py-xs") as row:
         ui.label(label).classes(AdminClasses.FIELD_LABEL)
-        value_label = ui.label(value)
+        value_label = ui.label(value).classes("wrap-anywhere")
         if is_empty:
             value_label.classes(AdminClasses.EMPTY_VALUE)
     return row
