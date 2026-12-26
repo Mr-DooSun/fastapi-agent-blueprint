@@ -45,7 +45,10 @@ async def mcp_container(test_db):
     container.core_container().database.reset_override()
 
 
-@pytest_asyncio.fixture(scope="session")
+# Not session scope: a server left running can hang later tests. Some replace
+# ``asyncio.sleep`` with a function that returns at once, and uvicorn's main loop
+# then never gives control back.
+@pytest_asyncio.fixture(scope="module")
 async def mcp_url(mcp_container) -> AsyncIterator[str]:
     # Not at the top: a conftest that fails to import stops the whole test run
     # of an install without the `mcp` extra.
