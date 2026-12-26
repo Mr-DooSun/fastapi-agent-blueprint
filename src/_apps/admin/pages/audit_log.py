@@ -20,8 +20,8 @@ from nicegui import ui
 from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.audit import (
     AdminAction,
-    AuditLogDTO,
     AuditLogFilter,
+    AuditLogRecordDTO,
     AuditLogSummaryDTO,
     AuditResult,
 )
@@ -143,25 +143,52 @@ def _parse_iso(value: str | None) -> datetime | None:
         return None
 
 
+def _label(value: AdminAction | AuditResult | str) -> str:
+    """The stored text; marked when this version does not know the value."""
+    if isinstance(value, (AdminAction, AuditResult)):
+        return value.value
+    return f"{value} (unknown)"
+
+
 def _render_grid(
     rows: list[AuditLogSummaryDTO],
     show_detail_cb,
 ) -> None:
-    row_data = [r.model_dump(mode="json") for r in rows]
+    row_data = [
+        {
+            **r.model_dump(mode="json"),
+            "action": _label(r.action),
+            "result": _label(r.result),
+        }
+        for r in rows
+    ]
 
     async def _on_row_clicked(event) -> None:
         audit_id = event.args.get("data", {}).get("id")
         if isinstance(audit_id, int):
             await show_detail_cb(audit_id)
 
+    # Wider only when a row needs it, so "(unknown)" is not cut off.
+    unknown_result = any(not isinstance(r.result, AuditResult) for r in rows)
+
     c.data_grid(
         [
             {"headerName": "Time (UTC)", "field": "created_at", "width": 200},
             {"headerName": "User", "field": "admin_username", "width": 140},
-            {"headerName": "Action", "field": "action", "width": 160},
+            {
+                "headerName": "Action",
+                "field": "action",
+                "width": 160,
+                "tooltipField": "action",
+            },
             {"headerName": "Domain", "field": "domain", "width": 100},
             {"headerName": "Record", "field": "record_id", "width": 100},
-            {"headerName": "Result", "field": "result", "width": 100},
+            {
+                "headerName": "Result",
+                "field": "result",
+                "width": 170 if unknown_result else 100,
+                "tooltipField": "result",
+            },
             {"headerName": "Reason", "field": "failure_reason", "width": 180},
             {"headerName": "IP", "field": "ip_address", "width": 130},
         ],
@@ -184,12 +211,11 @@ def _render_pagination(state: dict[str, Any], on_prev, on_next) -> None:
         next_btn.props("disable")
 
 
-def _open_detail_dialog(dto: AuditLogDTO) -> None:
-    created_iso = dto.created_at.isoformat() if dto.created_at else "—"
+def _open_detail_dialog(dto: AuditLogRecordDTO) -> None:
     with c.action_dialog(
-        f"#{dto.id} · {dto.action.value} · {dto.result.value}",
+        f"#{dto.id} · {_label(dto.action)} · {_label(dto.result)}",
         width="800px",
-        subtitle=f"{dto.admin_username} · {created_iso}",
+        subtitle=f"{dto.admin_username} · {dto.created_at.isoformat()}",
     ) as (dlg, _card):
         if dto.correlation_id:
             with ui.row().classes("items-center q-gutter-sm q-mb-sm"):

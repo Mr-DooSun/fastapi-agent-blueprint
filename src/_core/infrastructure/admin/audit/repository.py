@@ -10,12 +10,14 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import cast
 
+import structlog
 from sqlalchemy import CursorResult, delete, func, select
 
 from src._core.infrastructure.admin.audit.dtos.audit_log_dto import (
     AdminAction,
     AuditLogDTO,
     AuditLogFilter,
+    AuditLogRecordDTO,
     AuditLogSummaryDTO,
     AuditResult,
 )
@@ -23,6 +25,7 @@ from src._core.infrastructure.admin.audit.models.audit_log_model import AdminAud
 from src._core.infrastructure.persistence.rdb.database import Database
 
 _UTC = UTC
+_logger = structlog.stdlib.get_logger(__name__)
 
 
 class AdminAuditLogRepository:
@@ -129,10 +132,10 @@ class AdminAuditLogRepository:
                 id=row.id,
                 admin_user_id=row.admin_user_id,
                 admin_username=row.admin_username,
-                action=AdminAction(row.action),
+                action=row.action,
                 domain=row.domain,
                 record_id=row.record_id,
-                result=AuditResult(row.result),
+                result=row.result,
                 failure_reason=row.failure_reason,
                 ip_address=row.ip_address,
                 correlation_id=row.correlation_id,
@@ -140,29 +143,32 @@ class AdminAuditLogRepository:
             )
             for row in rows
         ]
+        _log_unknown_values(summaries)
         return summaries, total
 
-    async def get_by_id(self, audit_id: int) -> AuditLogDTO | None:
+    async def get_by_id(self, audit_id: int) -> AuditLogRecordDTO | None:
         """Return one full audit row (with JSON state) for the detail dialog."""
         async with self._database.session() as session:
             row = await session.get(AdminAuditLog, audit_id)
             if row is None:
                 return None
-            return AuditLogDTO(
+            record = AuditLogRecordDTO(
                 id=row.id,
                 admin_user_id=row.admin_user_id,
                 admin_username=row.admin_username,
-                action=AdminAction(row.action),
+                action=row.action,
                 domain=row.domain,
                 record_id=row.record_id,
                 before_state=row.before_state,
                 after_state=row.after_state,
-                result=AuditResult(row.result),
+                result=row.result,
                 failure_reason=row.failure_reason,
                 ip_address=row.ip_address,
                 correlation_id=row.correlation_id,
                 created_at=row.created_at,
             )
+        _log_unknown_values([record])
+        return record
 
     async def delete_older_than(self, cutoff: datetime) -> int:
         """Delete entries strictly older than ``cutoff``. Returns deleted count.
@@ -220,3 +226,15 @@ class AdminAuditLogRepository:
                 AdminAuditLog.created_at < cls._to_naive_utc(filter_vo.until)
             )
         return stmt
+
+
+def _log_unknown_values(entries: list[AuditLogSummaryDTO]) -> None:
+    """Say in the server log that a read met values this version does not know."""
+    actions = {e.action for e in entries if not isinstance(e.action, AdminAction)}
+    results = {e.result for e in entries if not isinstance(e.result, AuditResult)}
+    if actions or results:
+        _logger.warning(
+            "admin_audit_unknown_value",
+            actions=sorted(actions),
+            results=sorted(results),
+        )
