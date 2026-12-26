@@ -162,6 +162,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A cancelled agent call is now recorded in the usage ledger as `error` with the code
   `CANCELLED`, with its token usage if the answer had already arrived (#489). Before, it
   left no row. The error counts in the admin therefore include cancelled calls.
+- With `ENV=stg` or `ENV=prod` the app could not connect to PostgreSQL or MySQL,
+  because the connection options contained names the async drivers do not accept
+  (#491). It connects now, so on PostgreSQL the limits meant for these environments
+  apply for the first time: 30 seconds per statement and 5 minutes idle inside a
+  transaction. MySQL has no such statement limit.
 
 ## [0.12.0] - 2026-11-07
 
