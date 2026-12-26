@@ -168,8 +168,12 @@ without is taken as UTC. Columns filled by the database's `now()` (`created_at`,
 on SQLite, the default of the official PostgreSQL image. On a database set to
 another zone those columns are mislabelled.
 
-A column that is both `masked` and `hidden` is shown nowhere (list or detail) and
-its value is not sent to the browser. A `masked` column on screen shows `****`.
+A list sends the browser only the fields of its visible columns, plus `id` for
+the row click: a `hidden` column and a DTO field without a column stay on the
+server. A formatter or click handler that reads another field needs a
+`build_row_data` override that adds it. A column that is both `masked` and
+`hidden` is shown nowhere (list or detail). A `masked` column on screen shows
+`****`.
 
 ### Multi-column composition (and the gap that breaks it)
 
