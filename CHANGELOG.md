@@ -36,6 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   connection limit of the database, and look for a `demoadmin` account, which the demo
   admin script could create there. Code that compares `settings.env` with an upper-case
   name must use the lower-case one.
+- **A fork's list page may need a `build_row_data` override** (#480). Admin lists now
+  send the browser only the visible columns and `id`. A formatter or handler that reads
+  another field, or a column added only in `build_column_defs`, gets no value until
+  `build_row_data` is overridden to add that field.
+- **Search terms are literal** (#480). `%`, `_` and `\` no longer act as wildcards or
+  escapes. Code that passed a LIKE pattern in `QueryFilter.search_query` or
+  `AuditLogFilter.username_like` must build its own query.
 
 ### Added
 
@@ -117,6 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `instructions=` to the `Agent` constructor; instructions are composed and passed
   per run. A subclass or patch that relied on the constructor instructions must
   move to `compose_instructions` and run-time instructions.
+- Search treats `%`, `_` and the backslash as ordinary characters everywhere (#480): in
+  the admin list search boxes, the audit log username filter and the repository search
+  behind them. `file_name` no longer matches `file-name`, and `100%` no longer matches
+  `1000`. Matching is still by substring and ignores case.
 
 ### Fixed
 
@@ -180,6 +191,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the app passed the production checks but used the local database settings, with SQL
   logging on. The migrations refused to run. The demo admin script, which must refuse
   stg and prod, ran and created its admin there; it refuses now.
+- Saving the permission dialog no longer deletes permissions this version does not know
+  (#480). Stored unknown keys are kept, unknown keys sent as input are still dropped,
+  and the audit entry records what was stored. Such a key has no checkbox, so it cannot
+  be removed in this dialog.
+- Admin lists, the audit log included, no longer send the browser fields the table does
+  not show (#480), such as document bodies and usage metadata; the row `id` is still
+  sent. Masked columns still read `****`.
+- The audit log keeps the applied filter while paging, so a value typed without pressing
+  Apply is not applied (#480). Quick clicks no longer leave the page number and the rows
+  apart, a failed query is reported instead of silently skipping a page, and Since and
+  Until show a full timestamp with its offset.
+- On the docs query page, a second click on Ask while a question is being answered no
+  longer runs it again, an earlier answer is no longer shown while a new question runs
+  or after it fails, and long unbroken text wraps instead of scrolling sideways (#480).
+- Admin list rows and linked cells can be opened with Enter from the keyboard (#480).
 
 ## [0.12.0] - 2026-11-07
 
