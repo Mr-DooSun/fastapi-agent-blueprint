@@ -33,6 +33,7 @@ from src._core.infrastructure.admin.error_handler import (
     AdminErrorHandler,
     admin_error_boundary,
 )
+from src._core.infrastructure.admin.formatting import format_timestamp
 from src._core.infrastructure.admin.layout import admin_layout, button_loading
 from src._core.infrastructure.prompt.registry import (
     MAX_PROMPT_LENGTH,
@@ -149,7 +150,7 @@ async def _prompt_card(name: str, code_default: str) -> None:
                     with ui.row().classes("w-full items-start q-gutter-sm no-wrap"):
                         ui.label(f"v{v.version}").classes("text-weight-bold")
                         created = (
-                            v.created_at.isoformat(sep=" ", timespec="minutes")
+                            f"{format_timestamp(v.created_at)} UTC"
                             if v.created_at
                             else ""
                         )

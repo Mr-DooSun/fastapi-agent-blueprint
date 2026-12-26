@@ -71,9 +71,9 @@ def test_detail_shows_the_diagnostic_fields(_ui_slot):
     shown = dict(zip(texts[::2], texts[1::2], strict=True))
 
     assert {label: shown.get(label) for label in _DETAIL_ONLY.values()} == {
-        "Duration (ms)": "4321",
+        "Duration (ms)": "4,321",
         "Error Code": "LLM_PROVIDER_ERROR",
-        "Input Tokens": "1200",
+        "Input Tokens": "1,200",
         "Output Tokens": "0",
         "External Prompt Ref": "prompts/docs_answer@3",
         "Trace ID": "4bf92f3577b34da6a3ce929d0e0e4736",

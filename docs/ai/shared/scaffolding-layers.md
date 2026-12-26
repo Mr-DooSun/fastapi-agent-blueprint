@@ -256,7 +256,7 @@ Use domain-local Protocol + Adapter when the output DTO is domain-specific (not 
 13. `src/{name}/interface/admin/configs/{name}_admin_config.py`
     - Admin page config: refer to **project-dna.md section 11**
     - `{name}_admin_page = BaseAdminPage(...)` with `ColumnConfig` for each DTO field
-    - Mark sensitive fields with `masked=True` (e.g., password)
+    - Mark sensitive fields with `masked=True` (e.g., password); add `hidden=True` to keep one off screen and out of the browser
 14. `src/{name}/interface/admin/pages/{name}_page.py`
     - Admin page routes: refer to **project-dna.md section 11**
     - `page_configs: list[BaseAdminPage] = []` — injected by `bootstrap_admin()`

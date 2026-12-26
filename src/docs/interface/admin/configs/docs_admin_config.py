@@ -15,8 +15,12 @@ docs_admin_page = BaseAdminPage(
         ColumnConfig(field_name="title", header_name="Title", searchable=True),
         ColumnConfig(field_name="source", header_name="Source"),
         ColumnConfig(field_name="chunk_count", header_name="Chunks", width=100),
-        ColumnConfig(field_name="created_at", header_name="Created At"),
-        ColumnConfig(field_name="updated_at", header_name="Updated At"),
+        ColumnConfig(
+            field_name="created_at", header_name="Created At (UTC)", width=190
+        ),
+        ColumnConfig(
+            field_name="updated_at", header_name="Updated At (UTC)", width=190
+        ),
     ],
     searchable_fields=["title"],
     sortable_fields=["id", "created_at"],

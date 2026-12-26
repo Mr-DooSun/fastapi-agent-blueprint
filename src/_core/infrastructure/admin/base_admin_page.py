@@ -15,6 +15,11 @@ from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.audit import AdminAction, AuditResult
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
 from src._core.infrastructure.admin.error_handler import AdminErrorHandler
+from src._core.infrastructure.admin.formatting import (
+    COUNT_FORMATTER,
+    format_timestamp,
+    format_value,
+)
 from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import EMPTY_DISPLAY, AdminMetrics
 
@@ -33,6 +38,7 @@ class ColumnConfig:
     hidden: bool = False
     masked: bool = False
     width: int | None = None
+    count: bool = False  # group thousands: "1,234,567"
 
 
 @dataclass(frozen=True)
@@ -336,19 +342,16 @@ class BaseAdminPage:
 
         with c.card(classes="w-full"):
             for col in self.columns:
+                if col.hidden and col.masked:
+                    continue
                 value = data.get(col.field_name, "")
                 is_empty = value is None or value == ""
                 if col.field_name in masked_fields:
                     display_value = "****" if value else EMPTY_DISPLAY
                 elif is_empty:
                     display_value = EMPTY_DISPLAY
-                elif isinstance(value, (datetime, date)):
-                    # `isinstance`, not `hasattr("isoformat")`: a type checker
-                    # cannot narrow through hasattr, and these are the only two
-                    # types the branch was ever meant to catch.
-                    display_value = value.isoformat()
                 else:
-                    display_value = str(value)
+                    display_value = format_value(value, count=col.count)
 
                 c.field_row(col.header_name, display_value, is_empty=is_empty)
 
@@ -373,18 +376,27 @@ class BaseAdminPage:
                 col_def["minWidth"] = AdminMetrics.GRID_MIN_COL_WIDTH
             if col.masked:
                 col_def["valueFormatter"] = "value ? '****' : ''"
+            elif col.count:
+                col_def["valueFormatter"] = COUNT_FORMATTER
             column_defs.append(col_def)
         return column_defs
 
     def build_row_data(self, dtos: list, masked_fields: set[str]) -> list[dict]:
-        """Build row data from DTOs. Override to customize row transformation."""
+        """Build row data from DTOs. Override to customize row transformation.
+
+        A field that is both ``masked`` and ``hidden`` is shown nowhere, so it is
+        left out of what goes to the browser.
+        """
+        unsent = {col.field_name for col in self.columns if col.hidden and col.masked}
         rows = []
         for dto in dtos:
-            row = dto.model_dump()
+            row = dto.model_dump(exclude=unsent)
             for key, value in row.items():
                 if key in masked_fields:
                     row[key] = "****" if value else ""
-                elif hasattr(value, "isoformat"):
+                elif isinstance(value, datetime):
+                    row[key] = format_timestamp(value)
+                elif isinstance(value, date):
                     row[key] = value.isoformat()
             rows.append(row)
         return rows

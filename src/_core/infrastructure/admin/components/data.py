@@ -8,10 +8,12 @@ selection stay in the caller (e.g. BaseAdminPage) — this builder only renders.
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Collection, Mapping
+from decimal import Decimal
 from typing import Any
 
 from nicegui import ui
 
+from src._core.infrastructure.admin.formatting import format_amount
 from src._core.infrastructure.admin.navigation import navigate_to
 from src._core.infrastructure.admin.theme import AdminClasses, AdminMetrics
 
@@ -66,6 +68,57 @@ def _sized_columns(column_defs: list[dict], col_def: dict) -> list[dict]:
     return columns
 
 
+def _with_typed_values(
+    columns: list[dict], rows: list[dict]
+) -> tuple[list[dict], list[dict]]:
+    """Columns and rows with booleans and amounts written for people (#448).
+
+    A column is typed by its values: all ``bool`` shows Yes / No, all ``Decimal``
+    is sent as exact text (a JSON number would drop digits) and is still sorted
+    and filtered as a number. Caller dicts are copied, never mutated.
+    """
+    columns = list(columns)
+    amount_fields = []
+    for index, column in enumerate(columns):
+        field = column.get("field")
+        values = [row[field] for row in rows if row.get(field) is not None]
+        if not values or "valueFormatter" in column:
+            continue
+        if all(isinstance(value, bool) for value in values):
+            columns[index] = {
+                **column,
+                "cellDataType": False,
+                "valueFormatter": "value == null ? '' : value ? 'Yes' : 'No'",
+                # What the column filter matches: the word on screen.
+                "filterValueGetter": f"data.{field} == null ? '' "
+                f": data.{field} ? 'Yes' : 'No'",
+            }
+        elif all(isinstance(value, Decimal) for value in values):
+            amount_fields.append(field)
+            columns[index] = {
+                **column,
+                "cellDataType": False,
+                "filter": "agNumberColumnFilter",
+                "filterValueGetter": f"data.{field} == null ? null "
+                f": Number(data.{field})",
+                ":comparator": "(a, b) => (a == null ? -Infinity : Number(a))"
+                " - (b == null ? -Infinity : Number(b))",
+            }
+    if amount_fields:
+        rows = [
+            {
+                **row,
+                **{
+                    field: format_amount(row[field])
+                    for field in amount_fields
+                    if row.get(field) is not None
+                },
+            }
+            for row in rows
+        ]
+    return columns, rows
+
+
 # The look of ``ui.link``, for a cell that opens its own page.
 _LINK_CELL_CLASSES = ("nicegui-link", "cursor-pointer")
 
@@ -91,7 +144,7 @@ def data_grid(
     on_cell_click: Callable[[Any], Any] | None = None,
     on_row_click: Callable[[Any], Awaitable[None]] | Callable[[Any], Any] | None = None,
     default_col_def: dict | None = None,
-    selection: str | None = "single",
+    selection: str | None = None,
 ) -> ui.aggrid:
     """Render an AG Grid with the admin theme class + shared defaults.
 
@@ -119,8 +172,12 @@ def data_grid(
       height keeps the mechanism that already works and only changes where the
       number comes from.
 
-    ``selection=None`` leaves out the row-selection control, for a grid whose rows
-    have no action.
+    Values: booleans show as Yes / No and ``Decimal`` amounts keep every digit,
+    without trailing zeros (see ``_with_typed_values``). Timestamps and counts
+    are the caller's: ``format_timestamp`` and ``COUNT_FORMATTER``.
+
+    Rows carry no selection control. Pass ``selection="single"`` (or an AG Grid
+    ``rowSelection`` dict) only for a grid whose caller acts on the selection.
 
     Click handling (all optional, async-safe):
     - ``row_click_to``: row dict → route; navigates on cellClicked (the common
@@ -136,6 +193,7 @@ def data_grid(
     on that constant for why the rest of the AG Grid event is withheld.
     """
     col_def = {**_SHARED_DEFAULT_COL_DEF, **(default_col_def or {})}
+    column_defs, row_data = _with_typed_values(column_defs, row_data)
     options: dict[str, Any] = {
         "columnDefs": _with_link_style(
             _sized_columns(column_defs, col_def), link_columns or {}
