@@ -193,3 +193,19 @@ async def test_an_empty_question_leaves_the_answer_on_screen(monkeypatch):
     assert notices == ["Question is required"]
     assert service.asked == ["why?"], "nothing was asked"
     assert _answer_on_screen(ask) == before
+
+
+async def test_ingested_text_may_break_anywhere(monkeypatch):
+    service = _SlowService()
+    service.release.set()
+    ask, running, click = await _open_with(monkeypatch, service)
+
+    await click()
+    await asyncio.gather(*running)
+
+    card = next(e for e in ask.client.elements.values() if isinstance(e, ui.card))
+    labels = {e.text: e for e in card.descendants() if isinstance(e, ui.label)}
+    # An unbroken string in any of these would push the page past the viewport;
+    # CI has no browser to measure that.
+    for text in ("answer 1", "[source 1] (source #1)", "excerpt 1"):
+        assert "wrap-anywhere" in labels[text].classes, text

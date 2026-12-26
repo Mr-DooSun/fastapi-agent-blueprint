@@ -85,7 +85,9 @@ async def docs_query_page() -> None:
         answer_card.classes(remove=AdminClasses.HIDDEN)
         with answer_card:
             ui.label("Answer").classes("text-subtitle1 text-weight-bold")
-            ui.label(answer.answer).classes(AdminClasses.PRE)
+            # Answers, titles and excerpts carry ingested text. It may break
+            # anywhere: an unbroken string would push the page past the viewport.
+            ui.label(answer.answer).classes(f"{AdminClasses.PRE} wrap-anywhere")
             ui.separator().classes("q-my-md")
             ui.label("Citations (" + str(retrieved_count) + " retrieved)").classes(
                 "text-subtitle1 text-weight-bold"
@@ -100,8 +102,8 @@ async def docs_query_page() -> None:
                         + "] (source #"
                         + str(citation.source_id)
                         + ")"
-                    ).classes("text-weight-bold")
-                    ui.label(citation.excerpt).classes("text-caption")
+                    ).classes("text-weight-bold wrap-anywhere")
+                    ui.label(citation.excerpt).classes("text-caption wrap-anywhere")
                     if citation.distance is not None:
                         ui.label("distance: " + f"{citation.distance:.4f}").classes(
                             "text-caption"
