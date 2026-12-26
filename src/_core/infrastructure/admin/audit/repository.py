@@ -23,6 +23,7 @@ from src._core.infrastructure.admin.audit.dtos.audit_log_dto import (
 )
 from src._core.infrastructure.admin.audit.models.audit_log_model import AdminAuditLog
 from src._core.infrastructure.persistence.rdb.database import Database
+from src._core.infrastructure.persistence.rdb.search import contains_ignore_case
 
 _UTC = UTC
 _logger = structlog.stdlib.get_logger(__name__)
@@ -207,7 +208,9 @@ class AdminAuditLogRepository:
     def _apply_filter(cls, stmt, filter_vo: AuditLogFilter):
         if filter_vo.username_like:
             stmt = stmt.where(
-                AdminAuditLog.admin_username.ilike(f"%{filter_vo.username_like}%")
+                contains_ignore_case(
+                    AdminAuditLog.admin_username, filter_vo.username_like
+                )
             )
         if filter_vo.actions:
             stmt = stmt.where(
