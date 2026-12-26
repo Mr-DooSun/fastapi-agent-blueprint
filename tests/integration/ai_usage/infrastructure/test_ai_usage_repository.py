@@ -137,6 +137,41 @@ async def test_nested_calls_persist_and_read_back_their_parent(test_db):
 
 
 @pytest.mark.asyncio
+async def test_cancelled_calls_are_stored_once_with_their_parent(test_db):
+    service = AiUsageService(ai_usage_repository=AiUsageRepository(database=test_db))
+    running = asyncio.Event()
+
+    def track(call_id: str):
+        return track_agent_usage(
+            call_id=call_id, agent_name="cancelled", model="gpt-test", recorder=service
+        )
+
+    async def nested_calls() -> None:
+        async with track("cancelled-root"):
+            async with track("cancelled-child"):
+                running.set()
+                await asyncio.sleep(60)
+
+    call = asyncio.create_task(nested_calls())
+    await running.wait()
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+
+    datas, total = await service.get_usage_logs(
+        page=1, page_size=10, agent_name="cancelled"
+    )
+    assert total == 2
+    assert {
+        data.call_id: (data.status, data.error_code, data.parent_call_id)
+        for data in datas
+    } == {
+        "cancelled-root": ("error", "CANCELLED", None),
+        "cancelled-child": ("error", "CANCELLED", "cancelled-root"),
+    }
+
+
+@pytest.mark.asyncio
 async def test_recent_top_level_calls_skip_sub_agent_calls(test_db):
     service = AiUsageService(ai_usage_repository=AiUsageRepository(database=test_db))
 
