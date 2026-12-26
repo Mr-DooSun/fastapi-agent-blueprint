@@ -92,3 +92,26 @@ def test_the_api_keeps_its_addresses(client):
     for prefix in ("", "/api"):
         assert client.get(f"{prefix}/health").status_code == 200
     assert client.get("/api/openapi.json").json()["servers"] == [{"url": "/api"}]
+
+
+@pytest.mark.parametrize("prefix", ["", "/api"])
+@pytest.mark.parametrize(
+    ("sent", "destination"),
+    [
+        # A relative "../user%2F" would be another page, or the request itself.
+        ("/admin/user%2F", "/admin/user"),
+        ("/admin%2Fuser%2F", "/admin/user"),
+        # These would arrive, but at the encoded address instead of the plain one.
+        ("/admin%2Fuser/", "/admin/user"),
+        ("/admin/docs%2Fquery/", "/admin/docs/query"),
+        ("/admin/%75ser/", "/admin/user"),
+        ("/admin/user/%31/", "/admin/user/1"),
+    ],
+)
+def test_an_unusually_encoded_path_keeps_the_routers_redirect(
+    client, prefix, sent, destination
+):
+    response = client.get(f"{prefix}{sent}")
+
+    assert response.status_code == 307
+    assert response.headers["location"] == f"http://127.0.0.1{prefix}{destination}"

@@ -141,8 +141,9 @@ these, for the API, the docs pages and the admin alike:
 
 Do not also start uvicorn with `--root-path /api` (or `UVICORN_ROOT_PATH`).
 Uvicorn then adds the prefix to every request, so a request that already carries
-`/api`, or one that reaches the container directly, no longer resolves. A public
-prefix other than `/api` is not supported.
+`/api` no longer resolves. The admin pages ask for their assets and socket under
+`/api`, so they then load only through the stripping proxy, not from the
+container's own address. A public prefix other than `/api` is not supported.
 
 ## Before a real deployment
 

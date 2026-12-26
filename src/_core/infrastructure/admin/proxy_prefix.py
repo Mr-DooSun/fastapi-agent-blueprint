@@ -20,6 +20,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 # NiceGUI's two mounts: assets and uploads, and the socket.
 _ASSET_ROOTS = ("/_nicegui", "/_nicegui_ws")
 _ADMIN_ROOT = "/admin"
+# What a browser leaves unencoded in a path, besides letters and digits.
+_UNENCODED = "/:@!$&'()*+,;=-._~"
 
 
 class AdminProxyPrefixMiddleware:
@@ -78,6 +80,11 @@ def _relative_location(
     """
     target = urlsplit(location)
     if not host or target.netloc != host:
+        return None
+    # A relative URL is built from the path as sent. If that is not the plain
+    # encoding of the path ("%2F" for a slash, "%75" for "u"), it would resolve
+    # somewhere else than the router's redirect, so that one is left as it is.
+    if raw_path != quote(path, safe=_UNENCODED):
         return None
     last = raw_path.rstrip("/").rsplit("/", 1)[-1]
     # Both decoded: the redirect may or may not have re-encoded the path.
