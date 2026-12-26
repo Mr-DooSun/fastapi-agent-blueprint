@@ -191,6 +191,22 @@ async def test_a_conversation_leaves_one_record_without_its_content(
 
 
 @pytest.mark.asyncio
+async def test_an_unreadable_message_does_not_reach_the_log(server: ExampleServer):
+    before = len(server.closed_records())
+    async with server.connect() as client:
+        await client.send(json.dumps({"type": "auth", "accessToken": ["PRIVATE-A"]}))
+        assert await _closed(client) == (1008, "UNAUTHORIZED")
+    async with server.connect() as client:
+        await _log_in(client, server.register())
+        await client.send(json.dumps({"type": "question", "text": ["PRIVATE-B"]}))
+        assert await _receive(client) == {"type": "error", "code": "INVALID_MESSAGE"}
+
+    server.wait_until(lambda: len(server.closed_records()) == before + 2)
+    assert "PRIVATE-A" not in server.log
+    assert "PRIVATE-B" not in server.log
+
+
+@pytest.mark.asyncio
 async def test_a_lost_connection_ends_the_answer(server: ExampleServer):
     before = len(server.closed_records())
     async with server.connect() as client:

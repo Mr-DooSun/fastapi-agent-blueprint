@@ -27,7 +27,8 @@ curl -X POST http://127.0.0.1:8001/v1/auth/register \
 
 ### From Python
 
-Save this as `chat.py` and run it with `uv run --no-sync python chat.py`:
+Save this as `chat.py` next to the repository, not inside it, where a new Python file
+restarts the server. Then run `uv run --no-sync python ../chat.py`:
 
 ```python
 import asyncio
@@ -129,6 +130,6 @@ uv run pytest tests/unit/streaming_chat tests/integration/examples
 ## Clean up
 
 ```bash
-rm -rf src/streaming_chat chat.py
-rm -f ./quickstart.db
+rm -rf src/streaming_chat
+rm -f ./quickstart.db ../chat.py
 ```

@@ -46,12 +46,13 @@ async def streaming_chat(websocket: WebSocket, ...) -> None:
    client cannot start two answers at once, and messages sent meanwhile wait.
 3. **Disconnect.** A client that leaves shows up as `WebSocketDisconnect`: from
    `receive()`, or from the next `send` when an answer is on its way. Code that does
-   neither does not notice. Do not call `close()` after it.
+   neither does not notice, and with the `wsproto` library `send` does not notice either
+   ([details](#before-you-deploy)). Do not call `close()` after it.
 4. **Close.** Call `websocket.close(code, reason)` yourself. When the endpoint just
    returns, uvicorn drops the connection and the client sees 1006, a lost connection.
 
 `contextlib.aclosing` around the stream of pieces stops the service at once when the
-client leaves halfway, instead of whenever Python cleans up the generator.
+failed `send` ends the loop, instead of whenever Python cleans up the generator.
 
 ## Messages
 
@@ -148,9 +149,15 @@ logs the type of the exception and closes with 1011. Without that:
 
 The example sends no alert either; it only logs.
 
+Do not run production with `LOG_LEVEL=DEBUG`. The `websockets` library then logs every
+message it receives or sends, shortened when it is long: questions, answers and parts of
+the token.
+
 `RequestLogMiddleware` skips WebSockets. The example therefore writes one
 `streaming_chat_closed` record per accepted connection, with the close code. The request
-ID is added as on REST. The user ID is there because the example binds it.
+ID is added as on REST. The user ID is there because the example binds it. A connection
+that ends because the server shuts down is recorded with `by="client"` too, with code
+1012, or 1006 while an answer is on its way.
 
 ## Tests
 
@@ -167,16 +174,20 @@ ID is added as on REST. The user ID is there because the example binds it.
 
 ## Before you deploy
 
-- **Install a WebSocket library.** Uvicorn has none of its own. Without one, every
-  connection gets 404 and the log says `No supported WebSocket library detected`. The
-  `admin` extra and the dev group happen to bring one in; the default Docker image
-  installs neither. Add it to your dependencies:
+- **Install the `websockets` library.** Uvicorn has no WebSocket support of its own.
+  Without a library, every connection gets 404 and the log says `No supported WebSocket
+  library detected`. That is the case in the default Docker image. The `admin` extra
+  happens to bring in `websockets`; the dev group alone only brings in `wsproto`. Add
+  `websockets` to your dependencies:
 
   ```bash
   uv add websockets
   ```
 
-  Uvicorn also works with `wsproto`, but does not apply `--ws-max-size` with it.
+  Uvicorn prefers `websockets` when both are installed. With `wsproto` alone, uvicorn
+  0.40 does not apply `--ws-max-size`, and a `send` to a client that has left does not
+  fail. The example then produces the answer to its end for nobody, which costs money with
+  a real LLM and delays a shutdown.
 - **Forward the upgrade in the proxy**, as for the admin
   ([containers](../operations/containers.md#behind-a-reverse-proxy)), and use `wss://`.
 - **Shutdown.** Uvicorn closes open connections with code 1012 and waits for the endpoints

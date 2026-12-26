@@ -295,6 +295,22 @@ class TestErrors:
         assert TOKEN not in str(logs)
 
     @pytest.mark.asyncio
+    async def test_an_unreadable_message_is_not_logged(self, example: Example):
+        # The text of a pydantic error repeats the input.
+        with capture_logs() as logs:
+            async with example.connect() as client:
+                client.send(type="auth", accessToken=["PRIVATE"])
+                assert await client.receive() == UNAUTHORIZED
+            async with example.connect() as client:
+                await client.log_in()
+                client.send(type="question", text=["PRIVATE"])
+                assert await client.receive() == INVALID
+                client.leave()
+
+        assert [log["event"] for log in logs] == ["streaming_chat_closed"] * 2
+        assert "PRIVATE" not in str(logs)
+
+    @pytest.mark.asyncio
     async def test_a_client_that_leaves_before_the_close_is_no_error(
         self, example: Example
     ):
