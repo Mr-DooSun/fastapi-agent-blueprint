@@ -319,3 +319,15 @@ async def test_a_first_load_cut_off_by_the_page_timeout_draws_nothing(monkeypatc
 
     assert set(client.elements) == drawn
     client.delete()
+
+
+async def test_a_row_sends_only_what_the_table_uses(monkeypatch):
+    screen, _ = await _open_screen(monkeypatch, _Recorder())
+
+    [grid] = [e for e in screen.client.elements.values() if isinstance(e, ui.aggrid)]
+    [row] = grid.options["rowData"]
+    columns = {column["field"] for column in grid.options["columnDefs"]}
+
+    # Not admin_user_id or correlation_id: no column shows them. ``id`` opens the
+    # detail, which reads the record again on the server.
+    assert set(row) == columns | {"id"}

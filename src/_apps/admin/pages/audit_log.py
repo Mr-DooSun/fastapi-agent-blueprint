@@ -195,16 +195,6 @@ def _render_grid(
     rows: list[AuditLogSummaryDTO],
     show_detail_cb,
 ) -> None:
-    row_data = [
-        {
-            **r.model_dump(mode="json"),
-            "action": _label(r.action),
-            "result": _label(r.result),
-            "created_at": format_timestamp(r.created_at) if r.created_at else None,
-        }
-        for r in rows
-    ]
-
     async def _on_row_clicked(event) -> None:
         audit_id = event.args.get("data", {}).get("id")
         if isinstance(audit_id, int):
@@ -214,27 +204,41 @@ def _render_grid(
     unknown_action = any(not isinstance(r.action, AdminAction) for r in rows)
     unknown_result = any(not isinstance(r.result, AuditResult) for r in rows)
 
+    columns = [
+        {"headerName": "Time (UTC)", "field": "created_at", "width": 200},
+        {"headerName": "User", "field": "admin_username", "width": 140},
+        {
+            "headerName": "Action",
+            "field": "action",
+            "width": 280 if unknown_action else 160,
+            "tooltipField": "action",
+        },
+        {"headerName": "Domain", "field": "domain", "width": 100},
+        {"headerName": "Record", "field": "record_id", "width": 100},
+        {
+            "headerName": "Result",
+            "field": "result",
+            "width": 170 if unknown_result else 100,
+            "tooltipField": "result",
+        },
+        {"headerName": "Reason", "field": "failure_reason", "width": 180},
+        {"headerName": "IP", "field": "ip_address", "width": 130},
+    ]
+    # A row goes to the browser, so it holds only the fields of the columns and
+    # ``id``, by which a row click opens the detail.
+    sent = {column["field"] for column in columns} | {"id"}
+    row_data = [
+        {
+            **r.model_dump(mode="json", include=sent),
+            "action": _label(r.action),
+            "result": _label(r.result),
+            "created_at": format_timestamp(r.created_at) if r.created_at else None,
+        }
+        for r in rows
+    ]
+
     c.data_grid(
-        [
-            {"headerName": "Time (UTC)", "field": "created_at", "width": 200},
-            {"headerName": "User", "field": "admin_username", "width": 140},
-            {
-                "headerName": "Action",
-                "field": "action",
-                "width": 280 if unknown_action else 160,
-                "tooltipField": "action",
-            },
-            {"headerName": "Domain", "field": "domain", "width": 100},
-            {"headerName": "Record", "field": "record_id", "width": 100},
-            {
-                "headerName": "Result",
-                "field": "result",
-                "width": 170 if unknown_result else 100,
-                "tooltipField": "result",
-            },
-            {"headerName": "Reason", "field": "failure_reason", "width": 180},
-            {"headerName": "IP", "field": "ip_address", "width": 130},
-        ],
+        columns,
         row_data,
         on_row_click=_on_row_clicked,
     )
