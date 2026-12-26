@@ -17,6 +17,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import Column, Connection, Enum, MetaData, Table, text
 from sqlalchemy.exc import DBAPIError, IntegrityError, StatementError
+from sqlalchemy.ext.asyncio import AsyncConnection
 
 from src._core.infrastructure.persistence.rdb import bound_value_redaction
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
@@ -259,7 +260,9 @@ async def test_sqlite_keeps_the_error_name(database: Database, fail: Fail):
 
 @on_server
 @pytest.mark.asyncio
-async def test_lost_connection_is_still_detected(database: Database, fail: Fail):
+async def test_lost_connection_is_still_detected(
+    database: Database, fail: Fail, caplog: pytest.LogCaptureFixture
+):
     def work(conn: Connection) -> None:
         if ENGINE == "postgresql":
             own_id = conn.scalar(text("SELECT pg_backend_pid()"))
@@ -271,8 +274,11 @@ async def test_lost_connection_is_still_detected(database: Database, fail: Fail)
             other.execute(text(kill))
         conn.execute(text("SELECT :v"), {"v": SECRET})
 
-    exc = await fail(database, work)
+    with caplog.at_level(logging.DEBUG, logger="sqlalchemy.pool"):
+        exc = await fail(database, work)
 
+    assert "sqlalchemy.pool" in caplog.text
+    assert SECRET not in caplog.text  # what the pool logs about the connection
     assert isinstance(exc, DBAPIError)
     assert exc.connection_invalidated
     assert "connection lost" in str(exc)
@@ -329,6 +335,139 @@ async def test_error_being_handled_by_the_caller_is_left_alone(
 
     assert handled.args == ("the caller's own message",)
     _assert_no_value(exc)
+
+
+def _state(error: Exception) -> list[Any]:
+    orig = getattr(error, "orig", None)
+    return [
+        str(error),
+        error.args,
+        getattr(error, "statement", None),
+        getattr(error, "code", None),
+        getattr(orig, "args", None),
+    ]
+
+
+RAW_DUPLICATE = f"INSERT INTO bv_parent (id, email) VALUES (2, '{EMAIL}')"
+
+
+def _fail_again(conn: Connection) -> None:
+    """Some calls below the ``except`` block that is still active."""
+
+    def query() -> None:
+        conn.execute(text(NO_TABLE[0]), NO_TABLE[1])
+
+    query()
+
+
+async def _fail_again_async(conn: AsyncConnection) -> None:
+    async def query() -> None:
+        await conn.execute(text(NO_TABLE[0]), NO_TABLE[1])
+
+    await query()
+
+
+async def _fail_twice_async(
+    db: Database, other: Database, earlier: str
+) -> tuple[Exception, list[Any], Exception]:
+    async with db.async_engine.connect() as conn, other.async_engine.connect() as conn2:
+        first = conn if earlier == "same connection" else conn2
+        try:
+            if earlier == "driver alone":
+                raw = (await first.get_raw_connection()).driver_connection
+                assert raw is not None
+                if ENGINE == "mysql":
+                    raw = await raw.cursor()
+                await raw.execute(RAW_DUPLICATE)
+            else:
+                await first.execute(text(UNIQUE[0]), UNIQUE[1])
+        except Exception as error:
+            before = _state(error)
+            await first.rollback()
+            with pytest.raises(DBAPIError) as caught:
+                await _fail_again_async(conn)
+            return error, before, caught.value
+    raise AssertionError("the first statement did not fail")
+
+
+async def _fail_twice_sync(
+    db: Database, other: Database, earlier: str
+) -> tuple[Exception, list[Any], Exception]:
+    def run() -> tuple[Exception, list[Any], Exception]:
+        with db.engine.connect() as conn, other.engine.connect() as conn2:
+            first = conn if earlier == "same connection" else conn2
+            try:
+                if earlier == "driver alone":
+                    raw = first.connection.driver_connection
+                    assert raw is not None
+                    raw.cursor().execute(RAW_DUPLICATE)
+                else:
+                    first.execute(text(UNIQUE[0]), UNIQUE[1])
+            except Exception as error:
+                before = _state(error)
+                first.rollback()
+                with pytest.raises(DBAPIError) as caught:
+                    _fail_again(conn)
+                return error, before, caught.value
+        raise AssertionError("the first statement did not fail")
+
+    return await asyncio.to_thread(run)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "fail_twice", [_fail_twice_async, _fail_twice_sync], ids=["async", "sync"]
+)
+@pytest.mark.parametrize(
+    "earlier", ["same connection", "other engine", "engine with echo", "driver alone"]
+)
+async def test_failure_while_handling_an_earlier_one_leaves_it_alone(
+    database: Database, database_name: str, fail_twice, earlier: str
+):
+    """``except IntegrityError: await rollback(); await execute(...)``."""
+    sql_logger = logging.getLogger("sqlalchemy.engine")
+    level = sql_logger.level
+    other = _database(echo=earlier == "engine with echo", name=database_name)
+    sql_logger.setLevel(level)
+    try:
+        first, before, second = await fail_twice(database, other, earlier)
+    finally:
+        await other.dispose()
+
+    assert _state(first) == before
+    own_code, earlier_code = {
+        "sqlite": ("code=SQLITE_ERROR", "SQLITE_CONSTRAINT"),
+        "postgresql": ("sqlstate=42P01", "23505"),
+        "mysql": ("code=1146", "1062"),
+    }[ENGINE]
+    assert own_code in str(second)
+    for part in (earlier_code, "UniqueViolation", "IntegrityError", "bv_parent"):
+        assert part not in str(second)
+    for value in VALUES:
+        assert value not in str(second)
+
+
+@pytest.mark.parametrize("package", ["asyncpg", "psycopg", "aiomysql", "pymysql"])
+def test_error_the_driver_handled_itself_is_hidden(package: str):
+    """A driver that raises from inside its own ``except``, without ``from``."""
+    driver: dict[str, Any] = {"__name__": f"{package}.converters"}
+    source = """
+def execute(value):
+    try:
+        int(value)
+    except ValueError:
+        raise TypeError("cannot convert " + value)
+"""
+    exec(source, driver)  # noqa: S102
+
+    try:
+        raise RuntimeError("the caller's own message")
+    except RuntimeError:
+        with pytest.raises(TypeError) as caught:
+            driver["execute"](SECRET)
+
+    errors = list(bound_value_redaction._errors_of_the_statement(caught.value))
+    assert [type(error) for error in errors] == [TypeError, ValueError]
 
 
 @pytest.mark.asyncio

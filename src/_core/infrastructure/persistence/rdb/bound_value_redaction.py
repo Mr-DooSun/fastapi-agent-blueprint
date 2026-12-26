@@ -91,8 +91,8 @@ def _errors_of_the_statement(original: Exception) -> Iterator[Exception]:
     """The failed statement's own errors, outermost first.
 
     ``__cause__`` always belongs to the statement. ``__context__`` may instead
-    be an application error that was being handled when the statement ran; that
-    one is not ours to change.
+    be an error the caller was handling when the statement ran, such as the
+    failure of an earlier statement. That one is not ours to change.
     """
     seen: set[int] = set()
     error: BaseException | None = original
@@ -101,7 +101,9 @@ def _errors_of_the_statement(original: Exception) -> Iterator[Exception]:
         yield error
         if error.__cause__ is not None:
             error = error.__cause__
-        elif error.__context__ is not None and _is_from_driver(error.__context__):
+        elif error.__context__ is not None and _was_handled_by_driver(
+            error.__context__
+        ):
             error = error.__context__
         else:
             return
@@ -115,16 +117,16 @@ def _is_driver_error(error: BaseException) -> bool:
     return _package(type(error).__module__) in _DRIVER_PACKAGES
 
 
-def _is_from_driver(error: BaseException) -> bool:
-    if _is_driver_error(error):
-        return True
-    traceback = error.__traceback__
-    while traceback is not None:
-        module = traceback.tb_frame.f_globals.get("__name__", "")
-        if _package(module) in _DRIVER_PACKAGES:
-            return True
-        traceback = traceback.tb_next
-    return False
+def _was_handled_by_driver(error: BaseException) -> bool:
+    """Whether the driver caught ``error`` itself, before raising the next one.
+
+    A traceback starts at the frame that caught the error. Looking for driver
+    frames further down would also match an earlier failed statement.
+    """
+    if error.__traceback__ is None:  # raised and caught in a C extension
+        return _is_driver_error(error)
+    caught_in = error.__traceback__.tb_frame.f_globals.get("__name__", "")
+    return _package(caught_in) in _DRIVER_PACKAGES
 
 
 def _safe_message(errors: list[Exception], *, connection_lost: bool) -> str:
