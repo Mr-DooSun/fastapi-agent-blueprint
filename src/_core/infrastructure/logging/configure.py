@@ -142,12 +142,23 @@ def _build_dict_config(
                 "level": logging.WARNING,
                 "propagate": False,
             },
-            # SQLAlchemy engine echo routes through the root handler
-            # (level honours DATABASE_ECHO). Cleared below to drop any
-            # handler SQLAlchemy attached during ``create_engine``.
+            # SQL statements and their bound values are logged only while
+            # echo is on, whatever LOG_LEVEL says. ``Database`` owns that
+            # decision and raises this logger to INFO when it applies, so no
+            # "level" here: setting one would switch SQL logging on (or off)
+            # behind its back, depending on which of the two ran last. Left
+            # alone, the logger inherits WARNING from ``sqlalchemy``, which
+            # SQLAlchemy sets on import. Listed so that dictConfig drops any
+            # handler attached during ``create_engine``.
             "sqlalchemy.engine": {
                 "handlers": [],
-                "level": level_value,
+                "propagate": True,
+            },
+            # The SQLite driver repeats every statement with its bound values
+            # at DEBUG and has no echo switch of its own.
+            "aiosqlite": {
+                "handlers": [],
+                "level": logging.WARNING,
                 "propagate": True,
             },
         },
@@ -159,7 +170,8 @@ def configure_logging(*, log_level: str = "INFO", json_logs: bool = False) -> No
 
     Args:
         log_level: Root log level (e.g. ``"INFO"``, ``"DEBUG"``). Applied
-            to both structlog-originated records and stdlib loggers.
+            to both structlog-originated records and stdlib loggers. Does
+            not turn SQL logging on; only the database echo setting does.
         json_logs: ``True`` emits single-line JSON (prod / shipping to
             log aggregators). ``False`` emits coloured console output
             (dev).

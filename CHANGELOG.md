@@ -139,6 +139,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The AI Usage summary names the row for calls without an org `(no org)` and gives
   its stat cards icons, and on the docs query page the Ask button sits above the
   answer instead of moving down when it arrives (#448).
+- SQL statements and their bound values are logged only while database echo is on.
+  The logging setup gave SQLAlchemy's engine logger the root `LOG_LEVEL`, so the
+  default `INFO` logged them in the server and the worker even with
+  `DATABASE_ECHO=false`, and in stg/prod, where echo is off by default. Logs written
+  by earlier versions may therefore contain stored values. At `LOG_LEVEL=DEBUG` the
+  SQLite driver logged them as well; it no longer does. The echo default of each
+  environment is unchanged.
 
 ## [0.12.0] - 2026-11-07
 
