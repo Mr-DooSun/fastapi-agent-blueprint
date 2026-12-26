@@ -90,3 +90,27 @@ def test_the_list_marks_only_unknown_values(monkeypatch):
         ("UPDATE (unknown)", "SUCCESS"),
         ("LOGIN", "SUCCESS"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("values", "action_width", "result_width"),
+    [
+        ({}, 160, 100),
+        ({"action": "AGENT_SAMPLE_RUN_V2"}, 280, 100),
+        ({"result": "DENIED"}, 160, 170),
+    ],
+)
+def test_only_a_column_with_an_unknown_value_is_widened(
+    monkeypatch, values, action_width, result_width
+):
+    """A narrow cell cuts the "(unknown)" mark off the end of the text."""
+    columns: list = []
+    monkeypatch.setattr(
+        audit_log.c, "data_grid", lambda defs, data, **_: columns.extend(defs)
+    )
+    record = _record(**values).model_dump(exclude={"before_state", "after_state"})
+
+    audit_log._render_grid([AuditLogSummaryDTO(**record)], show_detail_cb=None)
+
+    widths = {c["field"]: c["width"] for c in columns}
+    assert (widths["action"], widths["result"]) == (action_width, result_width)

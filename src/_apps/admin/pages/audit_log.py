@@ -169,6 +169,7 @@ def _render_grid(
             await show_detail_cb(audit_id)
 
     # Wider only when a row needs it, so "(unknown)" is not cut off.
+    unknown_action = any(not isinstance(r.action, AdminAction) for r in rows)
     unknown_result = any(not isinstance(r.result, AuditResult) for r in rows)
 
     c.data_grid(
@@ -178,7 +179,7 @@ def _render_grid(
             {
                 "headerName": "Action",
                 "field": "action",
-                "width": 160,
+                "width": 280 if unknown_action else 160,
                 "tooltipField": "action",
             },
             {"headerName": "Domain", "field": "domain", "width": 100},
