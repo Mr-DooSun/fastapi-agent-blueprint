@@ -130,6 +130,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The admin user list and detail page no longer show the masked Password field, and
   its placeholder is no longer sent to the browser (#448). The same applies to any
   column declared both `masked` and `hidden`.
+- The admin account page names permissions by the pages they open instead of their
+  stored keys, and "Create New Admin" sits above the account list (#448). Stored
+  permissions and checks are unchanged.
 
 ## [0.12.0] - 2026-11-07
 
