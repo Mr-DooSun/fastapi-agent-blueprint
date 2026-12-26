@@ -72,7 +72,7 @@ python run_server_local.py --env local
 | `aws` | `boto3`, `aioboto3`, `types-aioboto3`, `types-aiobotocore-*` | Object storage (S3/MinIO), DynamoDB, S3 Vectors. Drop for non-AWS deployments — the 4 AWS-backed client modules still import, CoreContainer Selectors resolve to `None` when the matching `*_TYPE` / `*_ACCESS_KEY` env vars are unset |
 | `sqs` | `taskiq-aws` | `BROKER_TYPE=sqs` broker backend |
 | `rabbitmq` | `taskiq-aio-pika` | `BROKER_TYPE=rabbitmq` broker backend |
-| `mcp` | `mcp` (official MCP Python SDK) | The MCP server process (`python -m src._apps.mcp`, off by default). Server and worker do not use it |
+| `mcp` | `mcp` (official MCP Python SDK) | The [MCP server](operations/mcp-server.md) process (`python -m src._apps.mcp`, off by default). Server and worker do not use it |
 | `pydantic-ai` | `pydantic-ai-slim` + `tiktoken` | `EMBEDDING_PROVIDER` / `LLM_PROVIDER` and any agent-based domain |
 | `pydantic-ai-anthropic` | Anthropic provider for PydanticAI | `LLM_PROVIDER=anthropic` |
 | `pydantic-ai-google` | Google provider for PydanticAI | `EMBEDDING_PROVIDER=google` / `LLM_PROVIDER=google` |
@@ -100,7 +100,7 @@ infrastructure clients.
 | **AWS S3 Vectors** | Managed vector index backend for semantic search | Available |
 | **OpenAI / Bedrock embeddings** | Pluggable embedding backends via config | Available |
 | **PydanticAI** | Structured LLM orchestration (Agent + typed outputs) | Available (classification, docs and research_assistant domains) |
-| **FastMCP** | MCP server — expose domain services as AI-agent tools | Planned ([#18](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18)) |
+| **MCP Python SDK** | MCP server — selected domain services as tools for AI clients | Available ([guide](operations/mcp-server.md)) |
 
 ### Core
 
@@ -285,7 +285,7 @@ for the live view.
 
 ### Phase 1 — AI agent foundation
 
-- [ ] FastMCP interface ([#18](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18))
+- [x] MCP server interface ([#18](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18))
 - [ ] Additional vector backend: pgvector ([#11](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/11))
 - [x] JWT authentication ([#4](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/4))
 - [x] PydanticAI Agent integration ([#15](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/15))

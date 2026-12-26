@@ -31,6 +31,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- MCP server for AI clients (#18, ADR 068). A separate, optional process that offers
+  `docs_list_documents`, `docs_get_document` and `classify_text` as read-only tools. It
+  is off by default and needs the `mcp` extra and `MCP_ENABLED=true`. Over HTTP
+  (`make mcp`, port 8002, path `/mcp`) every request needs a customer access token and
+  has the same access as on the REST API; stg/prod must also name the accepted hosts
+  in `MCP_ALLOWED_HOSTS`. Over stdio it acts as the user in `MCP_STDIO_USER_ID` and does
+  not start in stg/prod. A domain exposes a tool only by declaring it. Guide:
+  `docs/operations/mcp-server.md`.
 - Call tree of one request in the admin (#457, ADR 067).
   `/admin/ai_usage/request/{request_id}`, behind the existing `ai_usage` permission,
   lists the agent calls of a request below the call that started them, with status,
@@ -146,6 +154,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by earlier versions may therefore contain stored values. At `LOG_LEVEL=DEBUG` the
   SQLite driver logged them as well; it no longer does. The echo default of each
   environment is unchanged.
+- With database echo off, the message of a failed query no longer contains bound values
+  (#487). It keeps the error type and the statement, plus the SQLSTATE and the
+  constraint, table and column names on PostgreSQL, the error number on MySQL and the
+  error name on SQLite. Code that reads the text of `exc.orig` must use the error code
+  instead. Values written directly into SQL text are still visible.
 
 ## [0.12.0] - 2026-11-07
 

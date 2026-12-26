@@ -70,9 +70,9 @@ of the REST API and get the same access as there.
    `docs_get_document` and `classify_text`; none creates, updates or deletes.
 5. HTTP requests need a customer access token. The user is looked up on every request.
    Refresh tokens and admin-realm tokens are refused.
-6. stdio acts as one configured user and does not start in stg/prod.
-
-stdio and `classify_text` follow in the second pull request of #18.
+6. stdio acts as one configured user (`MCP_STDIO_USER_ID`) and does not start in stg/prod.
+   The ID says who is calling. It protects nothing, because whoever starts the process
+   already holds the database credentials.
 
 ## Rationale
 
@@ -89,7 +89,9 @@ stdio and `classify_text` follow in the second pull request of #18.
   its SQL and the bound values.
 - **A lost client cancels its call.** The SDK does this for protocol 2026-07-28. A small
   middleware does it for older protocols. The tool is cancelled once and may finish its
-  cleanup, so that a database connection goes back to the pool.
+  cleanup, so that a database connection goes back to the pool. The wait for that cleanup
+  has no time limit: a tool that ignores its cancellation, or cleans up slowly, holds the
+  request and the shutdown of the process for as long as it runs.
 - **Unset means closed.** Off by default, bound to loopback, loopback `Host` only, no
   browser `Origin`. In stg/prod the accepted hosts must be named, and a wildcard is
   rejected everywhere.
@@ -134,6 +136,6 @@ stdio and `classify_text` follow in the second pull request of #18.
   typing-inspection for Python 3.15 or later. No working install changes: the lock file
   before this decision cannot be installed on 3.15 either, because `psycopg-binary` 3.3.2
   has no build for it.
-- **No rate limit**, as on the REST API.
+- **No rate limit**, as on the REST API. `classify_text` can cost money on every call.
 - **Revisit when** desktop clients become a main use (long-lived tokens or OAuth), a
   write tool is requested, or S3 Vectors deployments want a docs question tool.

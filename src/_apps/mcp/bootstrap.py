@@ -29,6 +29,7 @@ from src._core.infrastructure.observability.otel_bootstrap import (
     maybe_configure_otel,
 )
 
+SERVER_NAME = "fastapi-agent-blueprint"
 MCP_PATH = "/mcp"
 # Kept in step with pyproject.toml by tests/unit/_apps/mcp_server/test_exposed_tools.py.
 SERVER_VERSION = "0.12.0"
@@ -124,10 +125,20 @@ def _is_old_protocol(scope: Scope) -> bool:
     return version is None or version in HANDSHAKE_PROTOCOL_VERSIONS
 
 
+def build_stdio_server(container, user_id: int) -> McpToolServer:
+    """The server for stdio. Every call is made as ``user_id``."""
+    return McpToolServer(
+        name=SERVER_NAME,
+        version=SERVER_VERSION,
+        registry=register_domain_tools(container),
+        current_user_id=lambda: str(user_id),
+    )
+
+
 def build_http_app(container) -> Starlette:
     """The Streamable HTTP application. Every request needs a customer token."""
     server = McpToolServer(
-        name="fastapi-agent-blueprint",
+        name=SERVER_NAME,
         version=SERVER_VERSION,
         registry=register_domain_tools(container),
         current_user_id=token_user_id,

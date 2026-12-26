@@ -68,19 +68,20 @@ class McpToolRegistry:
 def _declared_fields_only[R: McpToolResult](
     fn: Callable[..., Awaitable[Any]], declared: type[R]
 ) -> Callable[..., Awaitable[Any]]:
-    """Reduce a returned subclass to the ``declared`` type.
+    """Turn whatever ``fn`` returns into the ``declared`` type.
 
-    The SDK serializes the object it gets, so without this the fields that only a
-    subclass has would leave, although the published schema does not name them.
+    The SDK serializes the object it gets, so without this the undeclared fields of
+    a subclass or a dict would leave, although the published schema does not name
+    them.
     """
 
     @functools.wraps(fn)
     async def call(**arguments: Any) -> Any:
         result = await fn(**arguments)
-        if type(result) is declared or not isinstance(result, declared):
-            return result  # anything but a subclass is for the SDK to validate
-        return declared.model_validate(
-            result.model_dump(include=set(declared.model_fields)), by_name=True
-        )
+        if type(result) is declared:
+            return result
+        if isinstance(result, declared):
+            result = result.model_dump(include=set(declared.model_fields))
+        return declared.model_validate(result, by_name=True)
 
     return call
