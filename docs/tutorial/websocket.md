@@ -195,13 +195,15 @@ The route takes the question like any `POST` and returns `AnswerStreamResponse`,
 - **The token is checked once**, before the answer begins.
 - **The access log** gets its record when the stream ends, with the duration of the whole
   answer.
-- **Shutdown** waits for answers on their way. `--timeout-graceful-shutdown` sets an upper
-  limit.
+- **Shutdown** waits for answers on their way. When a client stops reading without closing
+  the connection, it waits until that connection closes, because the time limit does not
+  apply. Set an upper limit with `--timeout-graceful-shutdown`; uvicorn has none by default.
 - **Proxies** may collect the response before they pass it on. The example sends
   `X-Accel-Buffering: no`, which nginx respects. If a model can be silent for longer than
   the read timeout of the proxy, send a comment line (`: ping`) in between.
-- **`status_code=200`** on the route is not decoration. FastAPI reads the default from the
-  response class, and without one `/openapi.json` fails for the whole server.
+- **`response_class=Response`** on the route, with the media type in `responses`, is for
+  OpenAPI. With `AnswerStreamResponse` there, `/openapi.json` would describe the 401 and
+  422 as event streams too.
 
 ## Documentation with AsyncAPI
 

@@ -56,7 +56,8 @@ def build_asyncapi_document(request: Request) -> dict[str, Any]:
         models, ref_template="#/components/schemas/{model}"
     )
     secure = request.url.scheme == "https"
-    host = request.url.netloc
+    # As in OpenAPI: a proxy may forward only what is below the root path.
+    server = {"host": request.url.netloc, "pathname": request.scope["root_path"]}
     address = request.app.url_path_for
 
     return {
@@ -72,8 +73,8 @@ def build_asyncapi_document(request: Request) -> dict[str, Any]:
         },
         "defaultContentType": "application/json",
         "servers": {
-            "ws": {"host": host, "protocol": "wss" if secure else "ws"},
-            "http": {"host": host, "protocol": "https" if secure else "http"},
+            "ws": {**server, "protocol": "wss" if secure else "ws"},
+            "http": {**server, "protocol": "https" if secure else "http"},
         },
         "channels": {
             "chat": {

@@ -459,17 +459,57 @@ async def test_a_failed_answer_leaks_nothing(tmp_path: Path):
         assert "Traceback" not in server.log
 
 
-def test_the_asyncapi_page_and_document_are_served(server: ExampleServer):
-    for prefix in ("", "/api"):  # the root path of the server
-        page = httpx.get(f"{server.url}{prefix}/asyncapi")
-        assert page.status_code == 200
-        assert 'url: "asyncapi.json"' in page.text
-        document = httpx.get(f"{server.url}{prefix}/asyncapi.json").json()
-        assert document["servers"]["http"]["host"] == f"127.0.0.1:{server.port}"
-        assert (
-            document["channels"]["answers"]["address"] == "/v1/streaming-chat/answers"
-        )
-    assert httpx.get(f"{server.url}/openapi.json").status_code == 200
+def _address(document: dict[str, Any], channel_name: str) -> str:
+    """The full address of a channel, put together as a reader of the page would."""
+    channel = document["channels"][channel_name]
+    (reference,) = channel["servers"]
+    server = document["servers"][reference["$ref"].rpartition("/")[2]]
+    root = f"{server['protocol']}://{server['host']}{server['pathname']}"
+    return root + channel["address"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prefix", ["", "/api"], ids=["direct", "root path"])
+async def test_the_documented_addresses_work(server: ExampleServer, prefix: str):
+    page = httpx.get(f"{server.url}{prefix}/asyncapi")
+    assert page.status_code == 200
+    assert 'url: "asyncapi.json"' in page.text
+    document = httpx.get(f"{server.url}{prefix}/asyncapi.json").json()
+    token = server.register()
+
+    # With /api, as OpenAPI says it. A proxy may forward nothing else.
+    host = f"127.0.0.1:{server.port}"
+    sse = _address(document, "answers")
+    assert sse == f"http://{host}/api/v1/streaming-chat/answers"
+    response = httpx.post(
+        sse,
+        json={"text": "hello"},
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=_GUARD_SECONDS,
+    )
+    assert _events(response)[-1] == {"type": "answer_done"}
+
+    websocket = _address(document, "chat")
+    assert websocket == f"ws://{host}/api/v1/streaming-chat/ws"
+    async with connect(websocket, open_timeout=_GUARD_SECONDS) as client:
+        await _log_in(client, token)
+
+
+def test_openapi_describes_the_errors_as_json(server: ExampleServer):
+    document = httpx.get(f"{server.url}/openapi.json").json()
+    operation = document["paths"]["/v1/streaming-chat/answers"]["post"]
+    content = {
+        status: list(response["content"])
+        for status, response in operation["responses"].items()
+    }
+    assert content.pop("200") == ["text/event-stream"]
+    assert {"401", "422"} <= content.keys()
+    assert all(types == ["application/json"] for types in content.values()), content
+
+    refused, invalid = server.ask("hello", None), server.ask("", server.register())
+    assert (refused.status_code, invalid.status_code) == (401, 422)
+    for response in (refused, invalid):
+        assert response.headers["content-type"] == "application/json"
 
 
 @pytest.mark.parametrize("env", ["stg", "prod"])

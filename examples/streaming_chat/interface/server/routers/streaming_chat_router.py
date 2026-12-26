@@ -1,7 +1,7 @@
 from collections.abc import Collection
 
 from dependency_injector.wiring import Provide, inject
-from fastapi import APIRouter, Depends, WebSocket
+from fastapi import APIRouter, Depends, Response, WebSocket
 
 from src.auth.application.use_cases.auth_use_case import AuthUseCase
 from src.auth.interface.server.dependencies.auth_dependencies import get_current_user
@@ -49,10 +49,9 @@ async def streaming_chat(
     "/streaming-chat/answers",
     summary="Answer a question as server-sent events",
     description="`/asyncapi` describes the events.",
-    response_class=AnswerStreamResponse,
-    # FastAPI reads the default from the response class, which has none. Without it
-    # /openapi.json fails for the whole server.
-    status_code=200,
+    # Not AnswerStreamResponse: OpenAPI would then call the errors event streams too.
+    response_class=Response,
+    responses={200: {"content": {"text/event-stream": {}}}},
     # Before the stream starts, not in the endpoint: a refusal is a normal 401.
     dependencies=[Depends(get_current_user)],
 )

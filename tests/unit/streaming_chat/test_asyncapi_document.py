@@ -66,6 +66,16 @@ def is_valid(document: dict[str, Any], messages: list[Any], sent: Any) -> bool:
     return Draft7Validator(schemas, registry=Registry()).is_valid(sent)
 
 
+def is_event_stream(route: APIRoute) -> bool:
+    """By what the route returns, declares or has as its response class."""
+    returned = inspect.signature(route.endpoint).return_annotation
+    declared = route.responses.get(200, {}).get("content", {})
+    media_types = {
+        getattr(c, "media_type", "") for c in (returned, route.response_class)
+    }
+    return "text/event-stream" in media_types | set(declared)
+
+
 class TestFormat:
     def test_the_document_is_valid_asyncapi(self, document: dict[str, Any]):
         assert document["asyncapi"] == "3.0.0"
@@ -104,7 +114,7 @@ class TestMatchesTheCode:
             for route in example.app.routes
             if isinstance(route, APIWebSocketRoute)
             or isinstance(route, APIRoute)
-            and getattr(route.response_class, "media_type", "") == "text/event-stream"
+            and is_event_stream(route)
         }
         assert len(streaming) == 2
         channels = document["channels"].values()
@@ -194,9 +204,10 @@ class TestMatchesTheCode:
     def test_the_servers_are_the_one_that_was_asked(
         self, example: Example, base_url: str, protocols: set[str]
     ):
-        client = TestClient(example.app, base_url=base_url)
+        client = TestClient(example.app, base_url=base_url, root_path="/root")
         servers = client.get("/asyncapi.json").json()["servers"].values()
         assert {server["host"] for server in servers} == {base_url.split("//")[1]}
+        assert {server["pathname"] for server in servers} == {"/root"}
         assert {server["protocol"] for server in servers} == protocols
 
 

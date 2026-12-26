@@ -214,6 +214,9 @@ behind it. Both exist only where `/docs` exists: with `ENV` set to `quickstart`,
   internet access the page links to `/asyncapi.json` instead.
 - **A Content-Security-Policy** must allow `'unsafe-eval'` for the script of this page.
   The server sends no such header today.
+- **Addresses on the page begin with `/api`**, the root path of the server, as in
+  OpenAPI. They also work behind a proxy that forwards only `/api`. Without a proxy, the
+  addresses above work as well.
 - The page cannot send messages. Use the commands above.
 - `/asyncapi` describes this example only. A second domain with streaming endpoints needs
   an address of its own, or one document that joins both.
