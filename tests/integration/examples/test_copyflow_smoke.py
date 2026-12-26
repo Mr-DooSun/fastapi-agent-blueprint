@@ -66,7 +66,7 @@ _SCRUB_PREFIXES = (
 # the background task progress between attempts.
 #
 # A probe with `websocket` holds the messages to exchange, as (send, expect) pairs.
-# `{token}` in them stands for the access token of the last response that had one.
+# `{token}` in them stands for the access token from the probe with `keep_token`.
 _RUNNER = """
 import json, os, sys, time, traceback
 
@@ -99,11 +99,12 @@ try:
                 resp = client.request(method, path, json=probe.get("json"))
                 status_ok = resp.status_code == probe.get("expect_status", 200)
                 data = {}
-                if status_ok:
+                if status_ok and key is not None:
                     data = resp.json().get("data") or {}
                 value_ok = key is None or data.get(key) == probe["expect_value"]
                 if status_ok and value_ok:
-                    token = data.get("accessToken", token)
+                    if probe.get("keep_token"):
+                        token = resp.json()["data"]["accessToken"]
                     break
                 if time.monotonic() >= deadline:
                     if not status_ok:
@@ -227,6 +228,7 @@ CASES = (
             {
                 "method": "POST",
                 "path": "/v1/auth/register",
+                "keep_token": True,
                 "json": {
                     "username": "smoke",
                     "fullName": "Smoke Test",
