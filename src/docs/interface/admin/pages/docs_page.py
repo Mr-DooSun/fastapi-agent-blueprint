@@ -49,8 +49,6 @@ async def docs_query_page() -> None:
         .classes("w-40")
     )
 
-    answer_card = ui.card().classes(f"w-full q-mt-md {AdminClasses.HIDDEN}")
-
     async def _run_query() -> None:
         question = (question_input.value or "").strip()
         if not question:
@@ -93,6 +91,8 @@ async def docs_query_page() -> None:
                         )
 
     ask_btn = ui.button("Ask", on_click=_run_query).props("color=primary")
+    # After the button, so Ask stays by the question however long the answer is.
+    answer_card = ui.card().classes(f"w-full q-mt-md {AdminClasses.HIDDEN}")
 
 
 @ui.page("/admin/docs/{record_id}")

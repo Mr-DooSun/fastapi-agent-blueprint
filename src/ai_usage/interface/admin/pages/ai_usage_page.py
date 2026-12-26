@@ -70,6 +70,10 @@ class _CallTreeService(Protocol):
     ) -> AiUsageCallTreeDTO: ...
 
 
+# The summary row for calls recorded without an org.
+_NO_ORG = "(no org)"
+
+
 @ui.page("/admin/ai_usage")
 @admin_error_boundary(context="ai_usage_list")
 async def ai_usage_list_page(page: int = 1, search: str = "") -> None:
@@ -97,13 +101,25 @@ async def ai_usage_summary_page() -> None:
         return
 
     with ui.row().classes("q-gutter-md q-mb-md"):
-        c.stat_card("Calls", format_value(summary.call_count, count=True))
-        c.stat_card("Requests", format_value(summary.request_count, count=True))
-        c.stat_card("Tokens", format_value(summary.total_tokens, count=True))
-        c.stat_card("Input", format_value(summary.input_tokens, count=True))
-        c.stat_card("Output", format_value(summary.output_tokens, count=True))
+        c.stat_card(
+            "Calls", format_value(summary.call_count, count=True), icon="smart_toy"
+        )
+        c.stat_card(
+            "Requests",
+            format_value(summary.request_count, count=True),
+            icon="swap_horiz",
+        )
+        c.stat_card(
+            "Tokens", format_value(summary.total_tokens, count=True), icon="toll"
+        )
+        c.stat_card(
+            "Input", format_value(summary.input_tokens, count=True), icon="input"
+        )
+        c.stat_card(
+            "Output", format_value(summary.output_tokens, count=True), icon="output"
+        )
 
-    rows = [item.model_dump() for item in by_org]
+    rows = [{**item.model_dump(), "org_id": item.org_id or _NO_ORG} for item in by_org]
     c.data_grid(
         [
             {"headerName": "Org", "field": "org_id"},
