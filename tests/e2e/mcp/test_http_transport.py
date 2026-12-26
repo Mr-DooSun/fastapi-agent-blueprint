@@ -170,14 +170,21 @@ async def test_a_classification_is_recorded_under_the_id_of_its_request(
 
     assert result.structured_content == answer
     assert injected.is_error
-    async with test_db.session() as session:
-        rows = await session.scalars(
-            select(AiUsageModel.id).where(AiUsageModel.request_id == request_id)
-        )
-        assert len(rows.all()) == 2  # one per call, the blocked one included
+    # One row per call, the blocked one included.
+    assert len(await _ledger(test_db, request_id)) == 2
     (guardrail,) = [r for r in logs if r["event"] == "guardrail_triggered"]
     assert guardrail["user_id"] == str(tokens.user.id)
     assert guardrail["request_id"] == request_id
+
+
+async def _ledger(test_db, request_id: str) -> list[tuple[str, str | None]]:
+    async with test_db.session() as session:
+        rows = await session.execute(
+            select(AiUsageModel.status, AiUsageModel.error_code).where(
+                AiUsageModel.request_id == request_id
+            )
+        )
+        return [(row.status, row.error_code) for row in rows]
 
 
 def _signed(
@@ -338,6 +345,71 @@ async def test_content_that_grows_when_encoded_can_be_read_to_the_end(
     assert len(parts) > len(content) // MAX_CONTENT_CHARS + 1  # some were shortened
 
 
+async def _call_tool(
+    http: httpx2.AsyncClient,
+    url: str,
+    protocol: str | None,
+    name: str,
+    arguments: dict[str, Any],
+) -> Any:
+    """Call a tool so that cancelling the call drops its connection."""
+    if protocol == "2026-07-28":
+        transport = streamable_http_client(url, http_client=http)
+        async with Client(transport, mode=protocol) as client:
+            return (await client.session.call_tool(name, arguments)).structured_content
+    headers = {"Accept": _HEADERS["Accept"]}
+    if protocol:
+        headers["MCP-Protocol-Version"] = protocol
+    request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
+    response = await http.post(
+        url,
+        headers=headers,
+        json=request | {"params": {"name": name, "arguments": arguments}},
+    )
+    return response.json()["result"]["structuredContent"]
+
+
+@pytest.mark.parametrize("protocol", ["2026-07-28", "2025-11-25", None])
+async def test_a_disconnected_classification_leaves_one_ledger_row(
+    mcp_url: str, mcp_container, test_db, tokens, protocol: str | None
+):
+    pytest.importorskip("pydantic_ai")
+    from pydantic_ai.messages import ModelResponse
+    from pydantic_ai.models.function import FunctionModel
+
+    started = asyncio.Event()
+
+    async def never_answers(messages, info) -> ModelResponse:
+        started.set()
+        await asyncio.sleep(60)
+        raise NotImplementedError
+
+    classification = mcp_container.classification_container()
+    classifier = PydanticAIClassifier(
+        FunctionModel(never_answers),
+        usage_recorder=classification.ai_usage_recorder(),
+        model_name="test",
+    )
+    request_id = uuid4().hex
+    with classification.classifier.override(classifier), capture_logs() as logs:
+        async with _http(tokens.access_token) as http:
+            http.headers["X-Request-ID"] = request_id
+            call = asyncio.create_task(
+                _call_tool(http, mcp_url, protocol, "classify_text", {"text": "Hi"})
+            )
+            async with asyncio.timeout(10):
+                await started.wait()
+                call.cancel()
+                while not _outcomes(logs):
+                    await asyncio.sleep(0.01)
+                while not (rows := await _ledger(test_db, request_id)):
+                    await asyncio.sleep(0.01)
+            await asyncio.gather(call, return_exceptions=True)
+
+    assert _outcomes(logs) == [("classify_text", "cancelled")]
+    assert rows == [("error", "CANCELLED")]
+
+
 @pytest.mark.parametrize("protocol", ["2026-07-28", "2025-11-25", None])
 async def test_a_disconnect_cancels_the_call_and_the_server_goes_on(
     mcp_container, test_db, tokens, monkeypatch: pytest.MonkeyPatch, protocol
@@ -366,24 +438,9 @@ async def test_a_disconnect_cancels_the_call_and_the_server_goes_on(
 
         return registry
 
-    async def call(url: str, name: str) -> None:
-        if protocol == "2026-07-28":
-            async with _http(tokens.access_token) as http:
-                transport = streamable_http_client(url, http_client=http)
-                async with Client(transport, mode=protocol) as client:
-                    await client.session.call_tool(name, {})
-            return
-        headers = {"Accept": _HEADERS["Accept"]} | header
-        if protocol:
-            headers["MCP-Protocol-Version"] = protocol
-        async with httpx2.AsyncClient(timeout=10) as http:
-            request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
-            response = await http.post(
-                url,
-                headers=headers,
-                json=request | {"params": {"name": name, "arguments": {}}},
-            )
-            assert response.json()["result"]["structuredContent"] == {"done": True}
+    async def call(url: str, name: str) -> Any:
+        async with _http(tokens.access_token) as http:
+            return await _call_tool(http, url, protocol, name, {})
 
     # The slow tool must give its connection back, not lose it.
     pooled = Counter[str]()
@@ -397,7 +454,7 @@ async def test_a_disconnect_cancels_the_call_and_the_server_goes_on(
     monkeypatch.setattr(bootstrap, "register_domain_tools", with_test_tools)
     async with serve(bootstrap.build_http_app(mcp_container)) as url:
         with capture_logs() as logs:
-            await call(url, "quick")
+            assert await call(url, "quick") == {"done": True}
             slow_call = asyncio.create_task(call(url, "slow"))
             async with asyncio.timeout(10):
                 await started.wait()

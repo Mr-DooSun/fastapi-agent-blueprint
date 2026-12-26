@@ -159,6 +159,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   constraint, table and column names on PostgreSQL, the error number on MySQL and the
   error name on SQLite. Code that reads the text of `exc.orig` must use the error code
   instead. Values written directly into SQL text are still visible.
+- A cancelled agent call is now recorded in the usage ledger as `error` with the code
+  `CANCELLED`, with its token usage if the answer had already arrived (#489). Before, it
+  left no row. The error counts in the admin therefore include cancelled calls.
 
 ## [0.12.0] - 2026-11-07
 

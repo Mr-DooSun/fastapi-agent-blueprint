@@ -150,7 +150,8 @@ and outcome. It never contains arguments or results.
 types and code locations of the error, without its text. Over stdio all logs go to stderr.
 
 The request ID leads to the ledger: `/admin/ai_usage/request/{request_id}` shows the LLM
-calls behind a `classify_text` call.
+calls behind a `classify_text` call. If the client went away, the row has the status
+`error` and the code `CANCELLED`.
 
 ## When it does not work
 
