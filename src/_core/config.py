@@ -2,10 +2,11 @@ import secrets
 import warnings
 from typing import Self
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-KNOWN_ENVS = ("quickstart", "local", "dev", "stg", "prod")
+from src._core.environment import KNOWN_ENVS, STRICT_ENVS, normalize_env
+
 KNOWN_ENGINES = ("postgresql", "mysql", "sqlite")
 KNOWN_BROKER_TYPES = ("sqs", "rabbitmq", "inmemory")
 KNOWN_EMBEDDING_PROVIDERS = (
@@ -23,7 +24,6 @@ KNOWN_NOTIFICATION_PROVIDERS = ("slack", "discord")
 # and it used to boot clean in prod, then 500 on the first docs request
 # with `Selector has no "s3" provider`.
 KNOWN_VECTOR_STORE_TYPES = ("inmemory", "s3vectors")
-STRICT_ENVS = frozenset({"stg", "prod"})
 
 _OPENAI_DIMENSIONS: dict[str, int] = {
     "text-embedding-3-small": 1536,
@@ -566,6 +566,13 @@ class Settings(BaseSettings):
     )
 
     # ----------------------------------------------------------------
+
+    @field_validator("env")
+    @classmethod
+    def _normalize_env(cls, value: str) -> str:
+        # Here, and not at each reader: the database and HTTP client settings
+        # compare the value, and ``ENV=PROD`` used to give them the local ones.
+        return normalize_env(value)
 
     @model_validator(mode="after")
     def _validate_environment_safety(self) -> Self:

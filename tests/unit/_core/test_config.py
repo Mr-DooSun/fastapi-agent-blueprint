@@ -182,7 +182,7 @@ class TestUnknownEnv:
         safe["ENV"] = env_val
         with patch.dict(os.environ, safe, clear=True):
             s = _create_settings()
-            assert s.env == env_val
+            assert s.env == "prod"
 
 
 class TestPartialConfigGroups:

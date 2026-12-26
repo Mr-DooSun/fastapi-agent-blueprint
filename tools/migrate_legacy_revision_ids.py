@@ -42,6 +42,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from src._core.environment import normalize_env  # noqa: E402
+
 # Pre-#332 id -> current id. Keep in step with migrations/versions/.
 _RENAMES: dict[str, str] = {
     "0006_add_user_admin_permission_fields": "0006_user_admin_permissions",
@@ -96,7 +98,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Rewrite pre-#332 Alembic revision ids stored in alembic_version."
     )
-    parser.add_argument("--env", default=os.getenv("ENV") or "local")
+    parser.add_argument("--env", default=normalize_env(os.getenv("ENV") or "local"))
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 

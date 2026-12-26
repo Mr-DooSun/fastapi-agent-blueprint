@@ -61,12 +61,12 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from src._core.environment import STRICT_ENVS, normalize_env  # noqa: E402
+
 # Fixed cross-cutting keys pre-seeded in AdminPermissionRegistry. Mirrored here
 # because the registry is populated during NiceGUI admin bootstrap, which this
 # script deliberately does not run (it must work without the `admin` extra).
 _FIXED_PERMISSION_KEYS = ("accounts", "agents", "audit_log")
-
-_STRICT_ENVS = frozenset({"stg", "prod"})
 
 DEFAULT_USERNAME = "demoadmin"
 DEFAULT_SECRET = "demoadmin123"  # noqa: S105 - demo credential, guarded above
@@ -161,7 +161,7 @@ def main() -> int:
     parser.add_argument("--full-name", default=DEFAULT_FULL_NAME)
     args = parser.parse_args()
 
-    if args.env in _STRICT_ENVS:
+    if normalize_env(args.env) in STRICT_ENVS:
         print(
             f"Refusing to seed a demo admin in '{args.env}': this creates a fully "
             "privileged account whose credentials are committed in "
@@ -174,7 +174,7 @@ def main() -> int:
 
     from src._core.config import settings
 
-    if settings.env in _STRICT_ENVS:
+    if settings.env in STRICT_ENVS:
         print(
             f"Refusing to seed a demo admin: _env/{args.env}.env resolves to "
             f"ENV={settings.env}.",
