@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from src._core.infrastructure.admin.base_admin_page import ColumnConfig, HeaderLink
+from src._core.infrastructure.admin.theme import AdminMetrics
 from src.ai_usage.interface.admin.pages.ai_usage_rendering import AiUsageAdminPage
 
 ai_usage_admin_page = AiUsageAdminPage(
@@ -45,10 +46,16 @@ ai_usage_admin_page = AiUsageAdminPage(
             count=True,
         ),
         ColumnConfig(
-            field_name="total_tokens", header_name="Tokens", width=120, count=True
+            field_name="total_tokens",
+            header_name="Tokens",
+            width=AdminMetrics.GRID_COUNT_COL_WIDTH,
+            count=True,
         ),
         ColumnConfig(
-            field_name="requests", header_name="Requests", width=120, count=True
+            field_name="requests",
+            header_name="Requests",
+            width=AdminMetrics.GRID_COUNT_COL_WIDTH,
+            count=True,
         ),
         ColumnConfig(field_name="provider_cost_amount", header_name="Provider Cost"),
         ColumnConfig(field_name="provider_cost_currency", header_name="Currency"),

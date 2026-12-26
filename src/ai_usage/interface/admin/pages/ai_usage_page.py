@@ -10,7 +10,11 @@ from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import admin_error_boundary
 from src._core.infrastructure.admin.formatting import COUNT_FORMATTER, format_value
 from src._core.infrastructure.admin.layout import admin_layout
-from src._core.infrastructure.admin.theme import EMPTY_DISPLAY, AdminClasses
+from src._core.infrastructure.admin.theme import (
+    EMPTY_DISPLAY,
+    AdminClasses,
+    AdminMetrics,
+)
 from src.ai_usage.domain.dtos.ai_usage_dto import (
     AiUsageByOrgDTO,
     AiUsageCallNodeDTO,
@@ -104,7 +108,12 @@ async def ai_usage_summary_page() -> None:
         [
             {"headerName": "Org", "field": "org_id"},
             *(
-                {"headerName": name, "field": field, "valueFormatter": COUNT_FORMATTER}
+                {
+                    "headerName": name,
+                    "field": field,
+                    "valueFormatter": COUNT_FORMATTER,
+                    "minWidth": AdminMetrics.GRID_COUNT_COL_WIDTH,
+                }
                 for name, field in (
                     ("Calls", "call_count"),
                     ("Requests", "request_count"),
@@ -168,7 +177,7 @@ async def ai_usage_request_page(request_id: str) -> None:
             {
                 "headerName": "Tokens",
                 "field": "tokens",
-                "width": 90,
+                "width": AdminMetrics.GRID_COUNT_COL_WIDTH,
                 "valueFormatter": COUNT_FORMATTER,
             },
             {

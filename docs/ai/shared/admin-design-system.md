@@ -158,7 +158,7 @@ Formatting is display only (#448): the API and the database do not change, and
 | `datetime` | `YYYY-MM-DD HH:MM:SS`, header ends in `(UTC)`, `width=190` | `BaseAdminPage` does it; hand-written grids call `format_timestamp` | the date picker, or the text on screen |
 | `bool` | `Yes` / `No` | `c.data_grid`, from the value type | `Yes` / `No` |
 | `Decimal` | every digit, no trailing zeros | `c.data_grid`, from the value type; sent as text, sorted and filtered as a number | the number |
-| count (tokens, requests, ms) | `1,234,567` | `ColumnConfig(count=True)`, or `COUNT_FORMATTER` in a hand-written grid | the number, typed without commas |
+| count (tokens, requests, ms) | `1,234,567` | `ColumnConfig(count=True)`, or `COUNT_FORMATTER` in a hand-written grid; give large ones `GRID_COUNT_COL_WIDTH` | the number, typed without commas |
 
 A count is declared, not guessed from `int`, so IDs and versions are never grouped.
 
@@ -254,8 +254,8 @@ closes the dialog and then awaits `on_success` (e.g. a list refresh). On
 - Put `require_auth` anywhere but the first statement of the route.
 - Call `ui.navigate.to` or `ui.link` for an admin page (see Navigation).
 - Add a builder that wraps a single `ui.label` with no shared behavior.
-- Reach for `c.data_grid` for a short, read-only status list — it brings row
-  selection and full-width columns that neither belong there.
+- Reach for `c.data_grid` for a short, read-only status list — it brings
+  full-width columns that do not belong there.
 - Stack full-width sections when a section has less to say than the page is wide;
   check the composition at 1920px before assuming the layout is fine.
 
