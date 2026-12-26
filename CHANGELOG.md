@@ -133,6 +133,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The admin account page names permissions by the pages they open instead of their
   stored keys, and "Create New Admin" sits above the account list (#448). Stored
   permissions and checks are unchanged.
+- The audit log pages with the same Previous / Next control as the other admin
+  lists, shows it also when there is one page, and keeps the Since and Until filters
+  together instead of leaving Until alone on a new line (#448).
 
 ## [0.12.0] - 2026-11-07
 

@@ -67,14 +67,15 @@ async def audit_log_page() -> None:
         result_toggle = ui.toggle(
             {"": "All", "SUCCESS": "Success", "FAILURE": "Failure"}, value=""
         )
-        since_input = c.text_field("Since (ISO)").classes("w-44")
-        until_input = c.text_field("Until (ISO)").classes("w-44")
+        # One group, so a short line moves both and never leaves Until alone.
+        # It stacks only where the two do not fit side by side.
+        with ui.row().classes("items-end"):
+            since_input = c.text_field("Since (ISO)").classes("w-44")
+            until_input = c.text_field("Until (ISO)").classes("w-44")
         apply_btn = ui.button("Apply", on_click=lambda: _apply()).props("color=primary")
 
     grid_container = ui.column().classes("w-full")
-    pagination_container = ui.row().classes(
-        f"q-gutter-sm items-center q-mt-sm {AdminClasses.PAGINATION}"
-    )
+    pagination_container = ui.column().classes("w-full")
 
     def _build_filter() -> AuditLogFilter:
         actions = tuple(AdminAction(a) for a in (action_select.value or []))
@@ -100,9 +101,15 @@ async def audit_log_page() -> None:
         grid_container.clear()
         pagination_container.clear()
         with grid_container:
+            ui.label(f"Total: {total}").classes("text-caption")
             _render_grid(rows, _show_detail)
         with pagination_container:
-            _render_pagination(state, _go_prev, _go_next)
+            c.pagination(
+                current=state["page"],
+                total_pages=_max_page(total),
+                on_prev=_go_prev,
+                on_next=_go_next,
+            )
 
     async def _apply() -> None:
         state["page"] = 1
@@ -114,8 +121,7 @@ async def audit_log_page() -> None:
             await _refresh()
 
     async def _go_next() -> None:
-        max_page = max(1, (state["total"] + _PAGE_SIZE - 1) // _PAGE_SIZE)
-        if state["page"] < max_page:
+        if state["page"] < _max_page(state["total"]):
             state["page"] += 1
             await _refresh()
 
@@ -131,6 +137,10 @@ async def audit_log_page() -> None:
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
+
+
+def _max_page(total: int) -> int:
+    return max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
 
 
 def _parse_iso(value: str | None) -> datetime | None:
@@ -198,20 +208,6 @@ def _render_grid(
         row_data,
         on_row_click=_on_row_clicked,
     )
-
-
-def _render_pagination(state: dict[str, Any], on_prev, on_next) -> None:
-    total = state["total"]
-    page = state["page"]
-    max_page = max(1, (total + _PAGE_SIZE - 1) // _PAGE_SIZE)
-
-    prev_btn = ui.button("◀ Prev", on_click=on_prev).props("flat")
-    if page <= 1:
-        prev_btn.props("disable")
-    ui.label(f"Page {page} of {max_page} • {total} total").classes("text-caption")
-    next_btn = ui.button("Next ▶", on_click=on_next).props("flat")
-    if page >= max_page:
-        next_btn.props("disable")
 
 
 def _open_detail_dialog(dto: AuditLogRecordDTO) -> None:
