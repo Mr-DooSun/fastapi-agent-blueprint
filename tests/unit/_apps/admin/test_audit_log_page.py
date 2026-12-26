@@ -8,8 +8,9 @@ import pytest
 
 pytest.importorskip("nicegui")
 
-from nicegui import ui  # noqa: E402
+from nicegui import background_tasks, ui  # noqa: E402
 from nicegui.client import Client  # noqa: E402
+from nicegui.events import ClickEventArguments, handle_event  # noqa: E402
 from nicegui.page import page as Page  # noqa: E402
 
 from src._apps.admin.pages import audit_log  # noqa: E402
@@ -66,3 +67,70 @@ async def test_since_and_until_wrap_together(monkeypatch):
     slot = fields["Since (ISO)"].parent_slot
     assert slot is not None
     assert list(slot.parent) == [fields["Since (ISO)"], fields["Until (ISO)"]]
+
+
+class _Recorder:
+    """150 rows, three pages; remembers what each load asked for."""
+
+    def __init__(self) -> None:
+        self.loads: list[tuple[str | None, int]] = []
+
+    async def list_filtered(self, filter_vo, *, page: int, page_size: int):
+        self.loads.append((filter_vo.username_like, page))
+        return [], 150
+
+
+async def test_paging_keeps_the_applied_filter(monkeypatch):
+    async def session(**_kwargs):
+        return SimpleNamespace(user_id=1, username="ops")
+
+    repository = _Recorder()
+    monkeypatch.setattr(audit_log, "require_auth", session)
+    monkeypatch.setattr(audit_log, "admin_layout", lambda *a, **k: None)
+    monkeypatch.setattr(audit_log, "get_audit_repository", lambda: repository)
+    with Client(Page("/_audit_log_paging_test")) as client:
+        await audit_log.audit_log_page()
+    username = next(
+        e
+        for e in client.elements.values()
+        if isinstance(e, ui.input) and e.props["label"] == "Username contains"
+    )
+
+    async def press(text: str) -> None:
+        # Pagination is redrawn after every load, so look the button up each time.
+        button = next(
+            e
+            for e in reversed(list(client.elements.values()))
+            if isinstance(e, ui.button) and e.text == text
+        )
+        pending: list = []
+        monkeypatch.setattr(
+            background_tasks,
+            "create_or_defer",
+            lambda task, **_: pending.append(task),
+        )
+        slot = button.parent_slot
+        assert slot is not None
+        with slot:
+            for listener in button._event_listeners.values():  # noqa: SLF001
+                handle_event(
+                    listener.handler,
+                    ClickEventArguments(sender=button, client=client),
+                )
+        for task in pending:
+            await task
+
+    username.set_value("other")  # typed, not applied
+    await press("Next")
+    await press("Apply")
+    username.set_value("someone else")  # typed over, not applied
+    await press("Next")
+    await press("Previous")
+
+    assert repository.loads == [
+        (None, 1),
+        (None, 2),
+        ("other", 1),
+        ("other", 2),
+        ("other", 1),
+    ]
