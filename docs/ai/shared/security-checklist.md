@@ -129,6 +129,9 @@ Check router files and configuration files:
 - [ ] [When applicable][HIGH] MCP log records hold no arguments, results, tokens or exception text
   - Grep: `exc_info|logger\.exception\(` under `src/_apps/mcp/`, `src/_core/infrastructure/mcp/`, `src/*/interface/mcp/` -> expect zero hits
   - Reason: a database error quotes its SQL and bound values, which are the tool's arguments
+- [ ] [When applicable][HIGH] stdio stays a development transport
+  - Check: `_run_stdio` refuses when `settings.is_dev` is false or `MCP_STDIO_USER_ID` is unset, before the server is imported or the database is connected; `build_stdio_server` is the only place where the caller does not come from a token
+  - Reason: stdio has no authentication; whoever starts the process is the configured user
 
 ## 3. Data Protection
 

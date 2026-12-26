@@ -49,7 +49,11 @@ async def environment(tmp_path: Path) -> AsyncIterator[dict[str, str]]:
         await connection.run_sync(Base.metadata.create_all)
     async with database.session() as session:
         user = UserModel(
-            username="caller", full_name="Caller", email="c@example.com", password="-"
+            id=4711,  # not the ID a first user gets
+            username="caller",
+            full_name="Caller",
+            email="c@example.com",
+            password="-",
         )
         session.add_all([user, DocumentModel(title="Refund policy", content="30 days")])
         await session.commit()
@@ -101,7 +105,11 @@ async def test_a_client_lists_and_calls_the_tools(
     assert document["title"] == "Refund policy"
     assert classified.structured_content is not None
     assert classified.structured_content["category"] == "refund"
-    assert written.count("mcp_tool_call") == 2
+    calls = [line.split() for line in written.splitlines() if "mcp_tool_call" in line]
+    assert len(calls) == 2
+    # Whole fields: ``user_id=47`` must not pass for ``user_id=4711``.
+    caller = f"user_id={environment['MCP_STDIO_USER_ID']}"
+    assert all(caller in fields for fields in calls)
 
 
 async def test_stdout_carries_the_protocol_only_and_the_process_ends(

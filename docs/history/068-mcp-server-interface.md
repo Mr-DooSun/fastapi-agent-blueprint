@@ -81,9 +81,10 @@ of the REST API and get the same access as there.
   domain cannot forget these, because it only declares functions.
 - **Bounds live on the parameters.** The same annotation validates a call and is
   published to the client.
-- **Four size limits.** A request body holds at most 1 MB, a document list 20 entries, one
-  part of a document 20,000 characters, and a result 256 KB. A part is cut shorter when
-  its characters grow in JSON, so that every document can be read to its end.
+- **Five size limits.** A request body holds at most 1 MB, a text to classify 50,000
+  characters, a document list 20 entries, one part of a document 20,000 characters, and a
+  result 256 KB. A part is cut shorter when its characters grow in JSON, so that every
+  document can be read to its end.
 - **Log records name the place, not the data.** A failed call is logged with the types and
   code locations of its errors. Their text is left out, because a database error quotes
   its SQL and the bound values.
