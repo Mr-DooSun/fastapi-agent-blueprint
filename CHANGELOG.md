@@ -104,6 +104,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The admin list search boxes search on Enter, which did nothing before, and a term
+  with `&`, `#`, `+` or `%` now reaches the list unchanged, also through the
+  pagination buttons (#473).
 - One audit entry with an `action` or `result` the running version does not know no
   longer blanks `/admin/audit-log`. The list and the detail dialog show the stored
   text marked `(unknown)`, and the server logs `admin_audit_unknown_value`. Stored
