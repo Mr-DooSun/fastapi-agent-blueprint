@@ -28,7 +28,10 @@ from src._core.infrastructure.admin.audit import (
 from src._core.infrastructure.admin.audit.logger import get_audit_repository
 from src._core.infrastructure.admin.auth import require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
-from src._core.infrastructure.admin.error_handler import admin_error_boundary
+from src._core.infrastructure.admin.error_handler import (
+    AdminErrorHandler,
+    admin_error_boundary,
+)
 from src._core.infrastructure.admin.formatting import format_timestamp
 from src._core.infrastructure.admin.layout import admin_layout, button_loading
 from src._core.infrastructure.admin.theme import AdminClasses
@@ -91,44 +94,62 @@ async def audit_log_page() -> None:
             until=_parse_iso(until_input.value),
         )
 
-    # The filter the table was last asked for. Only Apply replaces it, so paging
+    # The filter, page number, total and table always describe the same load: the
+    # last one that succeeded. The filter changes only through Apply, so paging
     # does not pick up what has been typed since.
     state["filter"] = _build_filter()
+    loading = False
 
-    async def _refresh() -> None:
-        async with button_loading(apply_btn):
-            repo = get_audit_repository()
-            rows, total = await repo.list_filtered(
-                state["filter"], page=state["page"], page_size=_PAGE_SIZE
-            )
-        state["total"] = total
-        grid_container.clear()
+    async def _load(filter_vo: AuditLogFilter, page: int) -> None:
+        nonlocal loading
+        # One load at a time. A click can be on its way before the browser learns
+        # that the buttons are disabled.
+        if loading:
+            return
+        loading = True
+        for element in pagination_container.descendants():
+            if isinstance(element, ui.button):
+                element.disable()
+        try:
+            async with button_loading(apply_btn):
+                repo = get_audit_repository()
+                rows, total = await repo.list_filtered(
+                    filter_vo, page=page, page_size=_PAGE_SIZE
+                )
+        except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
+            await AdminErrorHandler.handle(exc, context="audit_log")
+        else:
+            state.update(filter=filter_vo, page=page, total=total)
+            grid_container.clear()
+            with grid_container:
+                ui.label(f"Total: {total}").classes("text-caption")
+                _render_grid(rows, _show_detail)
+        finally:
+            loading = False
+        # Not reached when the load is cancelled: NiceGUI cancels a page that is
+        # not built in time and deletes its client, so nothing may be drawn then.
+        _draw_pagination()
+
+    def _draw_pagination() -> None:
         pagination_container.clear()
-        with grid_container:
-            ui.label(f"Total: {total}").classes("text-caption")
-            _render_grid(rows, _show_detail)
         with pagination_container:
             c.pagination(
                 current=state["page"],
-                total_pages=_max_page(total),
+                total_pages=_max_page(state["total"]),
                 on_prev=_go_prev,
                 on_next=_go_next,
             )
 
     async def _apply() -> None:
-        state["filter"] = _build_filter()
-        state["page"] = 1
-        await _refresh()
+        await _load(_build_filter(), 1)
 
     async def _go_prev() -> None:
         if state["page"] > 1:
-            state["page"] -= 1
-            await _refresh()
+            await _load(state["filter"], state["page"] - 1)
 
     async def _go_next() -> None:
         if state["page"] < _max_page(state["total"]):
-            state["page"] += 1
-            await _refresh()
+            await _load(state["filter"], state["page"] + 1)
 
     async def _show_detail(audit_id: int) -> None:
         repo = get_audit_repository()
@@ -138,7 +159,7 @@ async def audit_log_page() -> None:
             return
         _open_detail_dialog(dto)
 
-    await _refresh()
+    await _load(state["filter"], state["page"])
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
