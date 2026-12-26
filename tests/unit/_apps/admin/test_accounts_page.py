@@ -56,7 +56,9 @@ async def rendered(monkeypatch):
     )
     with Client(Page("/_accounts_test")) as client:
         await accounts.accounts_page()
-        yield list(client.elements.values())
+    # Returned outside the slot: an async fixture's teardown runs in another
+    # task, where NiceGUI's slot stack is empty.
+    return list(client.elements.values())
 
 
 async def test_permissions_read_as_names_and_unknown_keys_as_stored(rendered):
