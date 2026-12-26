@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from functools import partial
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 
 from nicegui import ui
 
@@ -247,17 +248,30 @@ class BaseAdminPage:
 
         field_labels = ", ".join(self.searchable_fields)
 
-        def _on_search(e) -> None:
-            query = e.value.strip() if e.value else ""
-            params = f"?search={query}" if query else ""
-            navigate_to(f"/admin/{self.domain_name}{params}")
+        def _on_search() -> None:
+            # A key event carries no value: read the box itself.
+            query = (search_input.value or "").strip()
+            navigate_to(self._list_path(search=query))
 
-        c.text_field(
+        search_input = c.text_field(
             "Search",
             value=search,
             placeholder=f"Search by {field_labels}...",
             clearable=True,
-        ).on("keydown.enter", _on_search).classes("w-80 q-mb-sm")
+        ).classes("w-80 q-mb-sm")
+        # keyup, not keydown: Quasar holds the value back while a Hangul (or
+        # CJK) syllable is being composed, so at keydown it can be one short.
+        search_input.on("keyup.enter", _on_search)
+
+    def _list_path(self, *, page: int | None = None, search: str = "") -> str:
+        """This list's admin path, with ``search`` encoded as a query value."""
+        params: dict[str, int | str] = {}
+        if page is not None:
+            params["page"] = page
+        if search:
+            params["search"] = search
+        path = f"/admin/{self.domain_name}"
+        return f"{path}?{urlencode(params)}" if params else path
 
     def render_empty_state(self, search: str = "") -> None:
         """Hook: render a friendly placeholder when the list has no records."""
@@ -295,10 +309,9 @@ class BaseAdminPage:
             # branch is unreachable in practice — falling back to the current
             # page keeps it harmless rather than building `page=None` if that
             # ever changes.
-            params = f"page={target_page or pagination.current_page}"
-            if search:
-                params += f"&search={search}"
-            return f"/admin/{self.domain_name}?{params}"
+            return self._list_path(
+                page=target_page or pagination.current_page, search=search
+            )
 
         c.pagination(
             current=pagination.current_page,
