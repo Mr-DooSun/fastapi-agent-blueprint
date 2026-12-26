@@ -63,6 +63,6 @@ async def test_since_and_until_wrap_together(monkeypatch):
     elements = await _open(monkeypatch, 0)
     fields = {e.props.get("label"): e for e in elements if isinstance(e, ui.input)}
 
-    group = fields["Since (ISO)"].parent_slot.parent
-    assert group is fields["Until (ISO)"].parent_slot.parent
-    assert list(group) == [fields["Since (ISO)"], fields["Until (ISO)"]]
+    slot = fields["Since (ISO)"].parent_slot
+    assert slot is not None
+    assert list(slot.parent) == [fields["Since (ISO)"], fields["Until (ISO)"]]
