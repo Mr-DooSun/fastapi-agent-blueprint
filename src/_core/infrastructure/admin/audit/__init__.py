@@ -15,6 +15,7 @@ from src._core.infrastructure.admin.audit.dtos.audit_log_dto import (
     AdminAction,
     AuditLogDTO,
     AuditLogFilter,
+    AuditLogRecordDTO,
     AuditLogSummaryDTO,
     AuditResult,
 )
@@ -28,6 +29,7 @@ __all__ = [
     "AdminAuditLogRepository",
     "AuditLogDTO",
     "AuditLogFilter",
+    "AuditLogRecordDTO",
     "AuditLogSummaryDTO",
     "AuditResult",
     "safe_user_snapshot",

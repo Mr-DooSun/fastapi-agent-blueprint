@@ -26,7 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `AGENT_SAMPLE_RUN` action cannot read an audit entry that has it, so `/admin/audit-log`
   shows "An unexpected error occurred" and no rows. The entries stay in the database, new
   ones are still written, and all of them are listed again once you return to this
-  version.
+  version. This applies to versions without the fix listed under Fixed below; a
+  later rollback to a version that has it shows such entries as unknown instead.
 
 ### Added
 
@@ -100,6 +101,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `instructions=` to the `Agent` constructor; instructions are composed and passed
   per run. A subclass or patch that relied on the constructor instructions must
   move to `compose_instructions` and run-time instructions.
+
+### Fixed
+
+- The admin list search boxes search on Enter, which did nothing before, and a term
+  with `&`, `#`, `+` or `%` now reaches the list unchanged, also through the
+  pagination buttons (#473).
+- One audit entry with an `action` or `result` the running version does not know no
+  longer blanks `/admin/audit-log`. The list and the detail dialog show the stored
+  text marked `(unknown)`, and the server logs `admin_audit_unknown_value`. Stored
+  rows are not changed and writes accept only known values. This helps only when you
+  roll back to a version that contains this fix; earlier versions still show no rows.
+  An unknown value cannot be picked in the Action or Result filter.
 
 ## [0.12.0] - 2026-11-07
 

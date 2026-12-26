@@ -38,7 +38,7 @@ class AuditResult(StrEnum):
 
 
 class AuditLogDTO(BaseModel):
-    """Pydantic carrier for an audit log row. Mirrors ``AdminAuditLog`` columns."""
+    """An audit log row to be written. Mirrors ``AdminAuditLog`` columns."""
 
     id: int | None = None
     admin_user_id: int | None = None
@@ -61,21 +61,34 @@ class AuditLogSummaryDTO(BaseModel):
     """Lightweight projection used by the audit-log UI list view (#206 Phase 2).
 
     Intentionally omits ``before_state`` / ``after_state`` so the AG Grid list
-    payload stays small; the detail dialog fetches the full ``AuditLogDTO``
-    on demand via ``AdminAuditLogRepository.get_by_id``.
+    payload stays small; the detail dialog fetches the full
+    ``AuditLogRecordDTO`` on demand via ``AdminAuditLogRepository.get_by_id``.
+
+    Read side only. A row may hold an ``action`` or ``result`` this version does
+    not know (another version wrote it); it is carried as the stored string
+    instead of failing the whole read. Writes go through the strict
+    ``AuditLogDTO``.
     """
 
     id: int
     admin_user_id: int | None = None
     admin_username: str
-    action: AdminAction
+    # left_to_right: the enum when the value is known, else the string as is.
+    action: AdminAction | str = Field(union_mode="left_to_right")
     domain: str
     record_id: str | None = None
-    result: AuditResult
+    result: AuditResult | str = Field(union_mode="left_to_right")
     failure_reason: str | None = None
     ip_address: str | None = None
     correlation_id: str | None = None
     created_at: datetime
+
+
+class AuditLogRecordDTO(AuditLogSummaryDTO):
+    """One stored row with its JSON state, for the detail dialog. Read side only."""
+
+    before_state: dict | None = None
+    after_state: dict | None = None
 
 
 class AuditLogFilter(BaseModel):
