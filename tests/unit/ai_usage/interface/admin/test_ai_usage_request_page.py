@@ -17,7 +17,6 @@ from starlette.routing import compile_path  # noqa: E402
 from src._core.infrastructure.admin.error_handler import (  # noqa: E402
     AdminErrorHandler,
 )
-from src._core.infrastructure.admin.theme import AdminMetrics  # noqa: E402
 from src.admin_identity.domain.dtos.admin_identity_dto import (  # noqa: E402
     AdminSessionDTO,
 )
@@ -179,7 +178,7 @@ async def test_tree_shows_each_call_and_sends_nothing_else(monkeypatch, client):
     assert grid.options["defaultColDef"]["filter"] is False
     # A grouped count is wider than the bare number was.
     tokens = next(c for c in grid.options["columnDefs"] if c["field"] == "tokens")
-    assert tokens["width"] >= AdminMetrics.GRID_COUNT_COL_WIDTH
+    assert tokens["width"] == 120  # "12,345,678" fits; wider overflows 1440
 
 
 async def test_calls_left_out_are_announced_with_the_total(monkeypatch, client):

@@ -177,7 +177,7 @@ async def ai_usage_request_page(request_id: str) -> None:
             {
                 "headerName": "Tokens",
                 "field": "tokens",
-                "width": AdminMetrics.GRID_COUNT_COL_WIDTH,
+                "width": 120,
                 "valueFormatter": COUNT_FORMATTER,
             },
             {
@@ -188,7 +188,7 @@ async def ai_usage_request_page(request_id: str) -> None:
             },
             {"headerName": "Prompt", "field": "prompt", "minWidth": 160},
             {"headerName": "Prompt version", "field": "prompt_version", "width": 135},
-            {"headerName": "Started (UTC)", "field": "started", "width": 215},
+            {"headerName": "Started (UTC)", "field": "started", "width": 200},
         ],
         [_call_row(node) for node in tree.nodes],
         auto_height=shown <= _MAX_FULL_HEIGHT_ROWS,
