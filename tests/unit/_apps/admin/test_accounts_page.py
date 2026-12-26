@@ -106,16 +106,63 @@ async def test_create_still_saves_the_permission_keys(rendered, monkeypatch):
     button = next(
         e for e in rendered if isinstance(e, ui.button) and e.text == "Create"
     )
+    await _click(button, monkeypatch)
+
+    assert saved == [_KEYS]
+
+
+async def test_permission_audit_records_what_was_saved(rendered, monkeypatch):
+    """The use case may save more than the dialog sent (keys it cannot draw)."""
+    logged: list[dict] = []
+
+    async def update(_self, **_kwargs):
+        return SimpleNamespace(permissions=["ai_usage", "audit_log", "gone_key"])
+
+    async def log(**kwargs):
+        logged.append(kwargs)
+
+    async def quiet(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(_UseCase, "update_permissions", update, raising=False)
+    monkeypatch.setattr(accounts, "get_audit_logger", lambda: SimpleNamespace(log=log))
+    # The success path redraws the list and toasts; neither is under test.
+    monkeypatch.setattr(accounts, "_render_admin_list", lambda *a, **k: None)
+    monkeypatch.setattr(accounts.ui, "notify", lambda *a, **k: None)
+    edit = next(
+        e
+        for e in rendered
+        if isinstance(e, ui.button) and e.props.get("icon") == "edit"
+    )
+    client = edit.client
+    before = set(client.elements)
+    await _click(edit, monkeypatch)
+    save = next(
+        e
+        for key, e in client.elements.items()
+        if key not in before and isinstance(e, ui.button) and e.text == "Save"
+    )
+    await _click(save, monkeypatch)
+
+    [entry] = logged
+    assert entry["before_state"] == {
+        "permissions": ["ai_usage", "audit_log", "gone_key"]
+    }
+    assert entry["after_state"] == {
+        "permissions": ["ai_usage", "audit_log", "gone_key"]
+    }
+
+
+async def _click(button, monkeypatch) -> None:
     pending: list = []
     monkeypatch.setattr(
         background_tasks, "create_or_defer", lambda task, **_: pending.append(task)
     )
-    for listener in button._event_listeners.values():  # noqa: SLF001
-        handle_event(
-            listener.handler,
-            ClickEventArguments(sender=button, client=button.client),
-        )
+    with button.parent_slot:
+        for listener in button._event_listeners.values():  # noqa: SLF001
+            handle_event(
+                listener.handler,
+                ClickEventArguments(sender=button, client=button.client),
+            )
     for task in pending:
         await task
-
-    assert saved == [_KEYS]

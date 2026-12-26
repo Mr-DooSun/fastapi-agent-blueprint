@@ -92,6 +92,24 @@ def test_hidden_masked_field_never_reaches_the_browser():
     assert row["pin"] == "****"
 
 
+def test_row_data_holds_only_the_columns_on_screen_and_id():
+    page = BaseAdminPage(
+        domain_name="t",
+        display_name="T",
+        columns=[
+            ColumnConfig(field_name="pin", header_name="Pin", masked=True),
+            ColumnConfig(field_name="tokens", header_name="Tokens"),
+            ColumnConfig(field_name="cost", header_name="Cost", hidden=True),
+        ],
+    )
+
+    [row] = page.build_row_data([_dto()], {"pin"})
+
+    # ``id`` opens the detail page, with or without an ID column. ``cost`` is a
+    # detail-only column; ``secret``, ``flag`` and ``at`` are not columns at all.
+    assert row == {"id": 1234, "pin": "****", "tokens": 9_876_543_210}
+
+
 def test_row_data_keeps_raw_numbers_and_booleans():
     row = _page().build_row_data([_dto()], {"secret", "pin"})[0]
 
