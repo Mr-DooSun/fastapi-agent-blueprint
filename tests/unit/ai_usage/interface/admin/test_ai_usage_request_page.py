@@ -176,6 +176,9 @@ async def test_tree_shows_each_call_and_sends_nothing_else(monkeypatch, client):
     # Either one would tear children from their parents.
     assert grid.options["defaultColDef"]["sortable"] is False
     assert grid.options["defaultColDef"]["filter"] is False
+    # A grouped count is wider than the bare number was.
+    tokens = next(c for c in grid.options["columnDefs"] if c["field"] == "tokens")
+    assert tokens["width"] == 120  # "12,345,678" fits; wider overflows 1440
 
 
 async def test_calls_left_out_are_announced_with_the_total(monkeypatch, client):

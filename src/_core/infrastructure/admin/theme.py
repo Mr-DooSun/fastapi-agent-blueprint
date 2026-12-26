@@ -129,6 +129,8 @@ class AdminMetrics:
     # one base_admin_page.py reads).
     GRID_ROW_HEIGHT: Final = 36
     GRID_MIN_COL_WIDTH: Final = 120
+    # A grouped count up to "99,999,999,999" without an ellipsis.
+    GRID_COUNT_COL_WIDTH: Final = 150
 
     # Stat tiles size to their own text otherwise, so a row of them came out
     # ragged — measured 88px / 64px / 62px for "AI Usage" / "Docs" / "User",

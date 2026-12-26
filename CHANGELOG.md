@@ -118,6 +118,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   trailing-slash redirect. That redirect's `Location` is now relative. `root_path`,
   the API addresses, OpenAPI and the deployment settings are unchanged. See
   [Behind a reverse proxy](docs/operations/containers.md#behind-a-reverse-proxy).
+- Admin lists and detail pages show values for people (#448). Timestamps read
+  `YYYY-MM-DD HH:MM:SS` under headers marked UTC, booleans `Yes` / `No`, token and
+  request counts carry thousands separators, and amounts drop trailing zeros without
+  losing digits. Sorting and number filters still use the value itself; the API and
+  the database are unchanged. The UTC mark on database-filled timestamps holds only
+  while the database session time zone is UTC.
+- Admin grids no longer show a row-selection radio that did nothing (#448). Clicking a
+  row opens it as before. A fork that reads a grid's selection passes
+  `selection="single"`.
+- The admin user list and detail page no longer show the masked Password field, and
+  its placeholder is no longer sent to the browser (#448). The same applies to any
+  column declared both `masked` and `hidden`.
 
 ## [0.12.0] - 2026-11-07
 

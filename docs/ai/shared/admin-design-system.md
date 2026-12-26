@@ -141,12 +141,35 @@ Import surface: `from src._core.infrastructure.admin import components as c`.
 | `c.text_field / textarea_field / number_field / select_field` | leaf | Form inputs — always `outlined` |
 | `c.action_dialog(title, *, width=, subtitle=)` | context mgr | Dialog with arbitrary body; yields `(dialog, card)`; opens on exit |
 | `c.confirm_dialog(title, message, *, on_confirm, on_success=, danger=)` | async | Confirm-an-action; see contract below |
-| `c.data_grid(column_defs, row_data, *, compact=, auto_height=, row_click_to=, link_columns=, on_cell_click=, on_row_click=, selection=)` | leaf | AG Grid with the admin theme + shared defaults. Height: default = viewport-sized, `compact=True` = shorter, `auto_height=True` = derived from the row count (no empty space under the last row) — only for a **caller-bounded** row count. `auto_height` deliberately avoids AG Grid's `domLayout: "autoHeight"`, which breaks in the NiceGUI embed: the inner wrapper grows past the outer element and paints over the next section. **Width:** columns are never squeezed to fit (NiceGUI's `fitGridWidth` default is off): a column with a `width` keeps it, one without flexes down to `GRID_MIN_COL_WIDTH`, an all-fixed set flexes in proportion, and the grid scrolls horizontally — so pass a `width` only when the default is wrong. **Links:** `link_columns={field: value -> route}` gives the cells of a column their own page and the look of `ui.link`; a cell without a value is no link and follows `row_click_to` like the rest of the row. Quote the value in the route. **Scope:** this is the *list-page* grid and it brings list-page assumptions — `selection="single"` renders a row-selection control in every row, which on a panel with no row action is 122px of dead clickable UI (pass `selection=None` there), and its columns spread to fill the container (measured: 488px each for `active` / `sqlite`). For a short status list, compose rows directly (#380) |
+| `c.data_grid(column_defs, row_data, *, compact=, auto_height=, row_click_to=, link_columns=, on_cell_click=, on_row_click=, selection=)` | leaf | AG Grid with the admin theme + shared defaults. Height: default = viewport-sized, `compact=True` = shorter, `auto_height=True` = derived from the row count (no empty space under the last row) — only for a **caller-bounded** row count. `auto_height` deliberately avoids AG Grid's `domLayout: "autoHeight"`, which breaks in the NiceGUI embed: the inner wrapper grows past the outer element and paints over the next section. **Width:** columns are never squeezed to fit (NiceGUI's `fitGridWidth` default is off): a column with a `width` keeps it, one without flexes down to `GRID_MIN_COL_WIDTH`, an all-fixed set flexes in proportion, and the grid scrolls horizontally — so pass a `width` only when the default is wrong. **Links:** `link_columns={field: value -> route}` gives the cells of a column their own page and the look of `ui.link`; a cell without a value is no link and follows `row_click_to` like the rest of the row. Quote the value in the route. **Selection:** rows carry no selection control; pass `selection="single"` only when the caller acts on the selection. **Values:** see [Showing values](#showing-values). **Scope:** this is the *list-page* grid and its columns spread to fill the container (measured: 488px each for `active` / `sqlite`). For a short status list, compose rows directly (#380) |
 | `c.bar_chart(categories, values)` | leaf | ECharts vertical bar; sized by `AdminClasses.CHART` / `--admin-chart-height`, bar fill = `AdminColors.PRIMARY`, top corners rounded |
 | `c.pagination(*, current, total_pages, on_prev, on_next)` | leaf | Prev / page / next row |
 | `c.empty_state(icon=)` | context mgr | **Full-panel** empty placeholder — centred, with a large icon and `48px` vertical padding. For "this list has no rows", not for an inline note: used for a one-line remark inside a populated section it spends ~250px on one sentence (#368). Inline notes are a plain `ui.label(...).classes("admin-text-muted")` |
 | `c.toast_success / toast_warning / toast_error(message)` | leaf | Standardized `ui.notify` |
 | `c.report_error(exc, *, context)` | async | Route a caught exception through the sanitizing `AdminErrorHandler` |
+
+### Showing values
+
+Formatting is display only (#448): the API and the database do not change, and
+`formatting.py` under `src/_core/infrastructure/admin/` holds it.
+
+| Value | Shown as | How | Column filter matches |
+|-------|----------|-----|-----------------------|
+| `datetime` | `YYYY-MM-DD HH:MM:SS`, header ends in `(UTC)`, `width=190` | `BaseAdminPage` does it; hand-written grids call `format_timestamp` | the date picker, or the text on screen |
+| `bool` | `Yes` / `No` | `c.data_grid`, from the value type | `Yes` / `No` |
+| `Decimal` | every digit, no trailing zeros | `c.data_grid`, from the value type; sent as text, sorted and filtered as a number | the number |
+| count (tokens, requests, ms) | `1,234,567` | `ColumnConfig(count=True)`, or `COUNT_FORMATTER` in a hand-written grid; give large ones `GRID_COUNT_COL_WIDTH` | the number, typed without commas |
+
+A count is declared, not guessed from `int`, so IDs and versions are never grouped.
+
+**Limit of the `(UTC)` label.** A value with a time zone is converted to UTC; one
+without is taken as UTC. Columns filled by the database's `now()` (`created_at`,
+`updated_at`) are UTC only while the database session time zone is UTC — always
+on SQLite, the default of the official PostgreSQL image. On a database set to
+another zone those columns are mislabelled.
+
+A column that is both `masked` and `hidden` is shown nowhere (list or detail) and
+its value is not sent to the browser. A `masked` column on screen shows `****`.
 
 ### Multi-column composition (and the gap that breaks it)
 
@@ -231,8 +254,8 @@ closes the dialog and then awaits `on_success` (e.g. a list refresh). On
 - Put `require_auth` anywhere but the first statement of the route.
 - Call `ui.navigate.to` or `ui.link` for an admin page (see Navigation).
 - Add a builder that wraps a single `ui.label` with no shared behavior.
-- Reach for `c.data_grid` for a short, read-only status list — it brings row
-  selection and full-width columns that neither belong there.
+- Reach for `c.data_grid` for a short, read-only status list — it brings
+  full-width columns that do not belong there.
 - Stack full-width sections when a section has less to say than the page is wide;
   check the composition at 1920px before assuming the layout is fine.
 

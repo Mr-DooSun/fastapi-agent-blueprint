@@ -11,6 +11,7 @@ from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.auth import require_auth_allowlisted
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import admin_error_boundary
+from src._core.infrastructure.admin.formatting import format_value
 from src._core.infrastructure.admin.layout import admin_layout
 from src._core.infrastructure.admin.theme import AdminClasses, AdminMetrics
 
@@ -179,15 +180,15 @@ def _render_ai_usage(usage: AiUsageMetrics) -> None:
             return
 
         with ui.row():
-            c.stat_card("Calls", calls, icon="smart_toy")
-            c.stat_card("Failures", failures, icon="error")
+            c.stat_card("Calls", format_value(calls, count=True), icon="smart_toy")
+            c.stat_card("Failures", format_value(failures, count=True), icon="error")
             rate = usage.failure_rate
             c.stat_card(
                 "Failure rate",
                 f"{rate:.1%}" if rate is not None else "—",
                 icon="percent",
             )
-            c.stat_card("Tokens", tokens, icon="toll")
+            c.stat_card("Tokens", format_value(tokens, count=True), icon="toll")
 
 
 def _render_growth(metrics: DashboardMetrics) -> None:

@@ -94,11 +94,11 @@ class TestBuildRowData:
         rows = config.build_row_data(dtos, masked_fields={"password"})
         assert rows[0]["password"] == ""
 
-    def test_converts_datetime_to_isoformat(self):
+    def test_writes_datetime_to_the_second(self):
         config = _make_page_config()
         dtos = [_make_sample_dto()]
         rows = config.build_row_data(dtos, masked_fields=set())
-        assert rows[0]["created_at"] == "2025-01-15T10:30:00"
+        assert rows[0]["created_at"] == "2025-01-15 10:30:00"
 
     def test_non_masked_fields_unchanged(self):
         config = _make_page_config()
