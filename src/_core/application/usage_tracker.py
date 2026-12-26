@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -24,6 +25,13 @@ _logger = structlog.stdlib.get_logger("src._core.application.usage_tracker")
 
 
 RecorderCallable = Callable[[AgentUsageRecord], Awaitable[AgentUsageRecord]]
+
+_CANCELLED_ERROR_CODE = "CANCELLED"
+# How long a cancelled call may hold its caller while its row is written. The
+# write goes on in the background after that.
+_MAX_WAIT_AFTER_CANCEL_SECONDS = 2.0
+# The event loop keeps only a weak reference to a task.
+_running_records: set[asyncio.Task[None]] = set()
 
 
 class _CallFrame:
@@ -178,6 +186,10 @@ async def track_agent_usage(
     across ``yield`` is also the parent of calls its consumer makes until the
     generator is closed, so close a stream (``aclose()``) before making
     unrelated calls.
+
+    A cancelled call is recorded as ``error`` with the code ``CANCELLED``, with
+    the token usage if ``set_result`` was already called, and the cancellation
+    then continues. A stream that its consumer closes early writes no row.
     """
 
     parent = _open_frame()
@@ -199,6 +211,12 @@ async def track_agent_usage(
     _latest_frame.set(frame)
     try:
         yield capture
+    except asyncio.CancelledError:
+        record = _start_record(
+            capture, status="error", error_code=_CANCELLED_ERROR_CODE
+        )
+        await _wait_after_cancel(record, capture)
+        raise
     except Exception as exc:
         try:
             # Prefer the exception's own stable ``error_code`` (e.g.
@@ -209,7 +227,8 @@ async def track_agent_usage(
             # guardrail exceptions (#197 Phase 5) so this layer never imports
             # them (usage-tracker architecture test); ``is True`` keeps an
             # unrelated truthy attribute from flipping the flag.
-            await capture.record(
+            await _record(
+                capture,
                 status=_status_from_exception(exc),
                 error_code=_safe_error_code(exc),
                 guardrail_triggered=getattr(exc, "is_guardrail_block", False) is True,
@@ -224,7 +243,7 @@ async def track_agent_usage(
         raise
     else:
         try:
-            await capture.record(status="ok")
+            await _record(capture, status="ok")
         except Exception:
             if strict_record:
                 raise
@@ -236,6 +255,75 @@ async def track_agent_usage(
             )
     finally:
         frame.closed = True
+
+
+def _start_record(
+    capture: AgentUsageCapture,
+    *,
+    status: UsageStatus,
+    error_code: str | None = None,
+    guardrail_triggered: bool = False,
+) -> asyncio.Task[None]:
+    """Write the row in a task of its own, out of reach of the caller's
+    cancellation."""
+    record = asyncio.create_task(
+        capture.record(
+            status=status,
+            error_code=error_code,
+            guardrail_triggered=guardrail_triggered,
+        )
+    )
+    _running_records.add(record)
+    record.add_done_callback(_running_records.discard)
+    return record
+
+
+async def _record(
+    capture: AgentUsageCapture,
+    *,
+    status: UsageStatus,
+    error_code: str | None = None,
+    guardrail_triggered: bool = False,
+) -> None:
+    """Write the row of a call that has ended.
+
+    A cancellation that arrives during the write does not change how the call
+    ended, so the row being written is finished, not dropped or replaced.
+    """
+    record = _start_record(
+        capture,
+        status=status,
+        error_code=error_code,
+        guardrail_triggered=guardrail_triggered,
+    )
+    try:
+        await asyncio.shield(record)
+    except asyncio.CancelledError:
+        await _wait_after_cancel(record, capture)
+        raise
+
+
+async def _wait_after_cancel(
+    record: asyncio.Task[None], capture: AgentUsageCapture
+) -> None:
+    """Give the row a moment to be written before the cancellation goes on.
+
+    Being cancelled again ends the wait at once, but not the write.
+    """
+
+    def log_failure(done: asyncio.Task[None]) -> None:
+        error = None if done.cancelled() else done.exception()
+        if done.cancelled() or error is not None:
+            _logger.error(
+                "agent_usage_record_failed",
+                call_id=capture.call_id,
+                agent_name=capture.agent_name,
+                status="agent_cancelled",
+                exc_info=error,
+            )
+
+    record.add_done_callback(log_failure)
+    await asyncio.wait({record}, timeout=_MAX_WAIT_AFTER_CANCEL_SECONDS)
 
 
 async def _record_usage(

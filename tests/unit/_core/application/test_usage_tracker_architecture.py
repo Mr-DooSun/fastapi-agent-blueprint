@@ -3,6 +3,7 @@ from pathlib import Path
 
 ALLOWED_IMPORT_ROOTS = {
     "__future__",
+    "asyncio",
     "collections",
     "contextlib",
     "contextvars",

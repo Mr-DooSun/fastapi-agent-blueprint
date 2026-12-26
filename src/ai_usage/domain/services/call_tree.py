@@ -1,8 +1,8 @@
 """Order the calls of one request as a tree, from their ``parent_call_id`` links.
 
-The links are not enforced by the database (ADR 067): a cancelled parent is never
-stored, and nothing stops a caller from recording a link that points at itself or
-back at a descendant. Every call is therefore placed exactly once, and one that
+The links are not enforced by the database (ADR 067): a parent whose ledger write
+failed is never stored, and nothing stops a caller from recording a link that
+points at itself or back at a descendant. Every call is therefore placed exactly once, and one that
 cannot hang below its parent goes to the top level instead of being dropped.
 """
 
