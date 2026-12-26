@@ -140,11 +140,14 @@ class AdminAccountUseCase:
             if remaining == 0:
                 raise AdminLastAccountsGuardException()
 
-        sanitized = [
-            k for k in permissions if self._permission_registry.is_valid_key(k)
-        ]
+        is_known = self._permission_registry.is_valid_key
+        admin = await self._admin_identity_service.get_data_by_data_id(data_id=admin_id)
+        # A stored key this version does not know (another version wrote it) has
+        # no checkbox, so the caller cannot have meant to remove it. Unknown keys
+        # in the request are still dropped: this never adds a permission.
+        kept = [k for k in admin.permissions if not is_known(k)]
         return await self._admin_identity_service.update_admin_permissions(
-            admin_id, sanitized
+            admin_id, [k for k in permissions if is_known(k)] + kept
         )
 
     # ── Password change ──

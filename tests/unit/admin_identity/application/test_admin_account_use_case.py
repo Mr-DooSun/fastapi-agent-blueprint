@@ -389,6 +389,44 @@ async def test_update_permissions_strips_keys_not_in_registry():
     assert "nonexistent_page" not in result.permissions
 
 
+@pytest.mark.parametrize(
+    ("requested", "saved"),
+    [
+        # Unchanged save: the dialog sends back only the keys it can draw.
+        (["docs"], ["docs", "billing_reports"]),
+        # Known keys are still added and removed.
+        (["docs", "user"], ["docs", "user", "billing_reports"]),
+        (["user"], ["user", "billing_reports"]),
+        ([], ["billing_reports"]),
+        # Sending a stored unknown key back does not duplicate it.
+        (["docs", "billing_reports"], ["docs", "billing_reports"]),
+    ],
+)
+async def test_update_permissions_keeps_stored_keys_it_does_not_know(requested, saved):
+    admin = make_admin_identity_dto(id=1, permissions=["docs", "billing_reports"])
+    # Someone else holds ``accounts``, or the last-holder guard stops the save.
+    editor = make_admin_identity_dto(id=2, permissions=["accounts"])
+    use_case, _, _ = _make_use_case([admin, editor], extra_keys=("docs", "user"))
+
+    result = await use_case.update_permissions(
+        admin_id=1, permissions=requested, requesting_admin_id=2
+    )
+
+    assert result.permissions == saved
+
+
+async def test_update_permissions_never_adds_a_key_it_does_not_know():
+    admin = make_admin_identity_dto(id=1, permissions=["billing_reports"])
+    other = make_admin_identity_dto(id=2, permissions=["accounts", "payroll"])
+    use_case, _, _ = _make_use_case([admin, other], extra_keys=("docs",))
+
+    result = await use_case.update_permissions(
+        admin_id=1, permissions=["docs", "payroll"], requesting_admin_id=2
+    )
+
+    assert result.permissions == ["docs", "billing_reports"]
+
+
 @pytest.mark.asyncio
 async def test_update_permissions_guards_self_lockout_as_last_accounts_holder():
     admin = make_admin_identity_dto(id=1, username="admin", permissions=["accounts"])

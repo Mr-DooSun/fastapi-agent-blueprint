@@ -191,7 +191,7 @@ def _render_admin_list(
                                 before_perms = list(a.permissions or [])
                                 async with button_loading(save_btn):
                                     try:
-                                        await use_case.update_permissions(
+                                        updated = await use_case.update_permissions(
                                             admin_id=a.id,
                                             permissions=selected,
                                             requesting_admin_id=requesting_admin_id,
@@ -235,7 +235,9 @@ def _render_admin_list(
                                     result=AuditResult.SUCCESS,
                                     record_id=str(a.id),
                                     before_state={"permissions": before_perms},
-                                    after_state={"permissions": selected},
+                                    # What was stored, which can hold more than
+                                    # the boxes ticked.
+                                    after_state={"permissions": updated.permissions},
                                 )
                                 ui.notify("Permissions updated", type="positive")
                                 dlg.close()
