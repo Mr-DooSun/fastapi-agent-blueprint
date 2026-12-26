@@ -135,9 +135,13 @@ async def test_a_cancelled_question_frees_the_page(monkeypatch):
     assert service.asked == ["why?", "why?"]
 
 
+def _answer_card(ask: ui.button) -> ui.card:
+    return next(e for e in ask.client.elements.values() if isinstance(e, ui.card))
+
+
 def _answer_on_screen(ask: ui.button) -> list[str]:
     """The labels of the answer card; nothing while it is hidden."""
-    card = next(e for e in ask.client.elements.values() if isinstance(e, ui.card))
+    card = _answer_card(ask)
     if AdminClasses.HIDDEN in card.classes:
         return []
     return [e.text for e in card.descendants() if isinstance(e, ui.label)]
@@ -158,8 +162,10 @@ async def test_an_earlier_answer_is_gone_once_the_next_question_starts(monkeypat
 
     await click()
     assert _answer_on_screen(ask) == [], "while the next question runs"
+    assert AdminClasses.HIDDEN in _answer_card(ask).classes
     await finish()
     assert _answer_on_screen(ask) == [], "after it failed"
+    assert AdminClasses.HIDDEN in _answer_card(ask).classes
 
     await click()
     await finish()
