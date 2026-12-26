@@ -29,6 +29,7 @@ from src._core.infrastructure.admin.audit.logger import get_audit_repository
 from src._core.infrastructure.admin.auth import require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import admin_error_boundary
+from src._core.infrastructure.admin.formatting import format_timestamp
 from src._core.infrastructure.admin.layout import admin_layout, button_loading
 from src._core.infrastructure.admin.theme import AdminClasses
 
@@ -159,6 +160,7 @@ def _render_grid(
             **r.model_dump(mode="json"),
             "action": _label(r.action),
             "result": _label(r.result),
+            "created_at": format_timestamp(r.created_at) if r.created_at else None,
         }
         for r in rows
     ]
@@ -216,7 +218,8 @@ def _open_detail_dialog(dto: AuditLogRecordDTO) -> None:
     with c.action_dialog(
         f"#{dto.id} · {_label(dto.action)} · {_label(dto.result)}",
         width="800px",
-        subtitle=f"{dto.admin_username} · {dto.created_at.isoformat()}",
+        subtitle=f"{dto.admin_username} · "
+        + (f"{format_timestamp(dto.created_at)} UTC" if dto.created_at else ""),
     ) as (dlg, _card):
         if dto.correlation_id:
             with ui.row().classes("items-center q-gutter-sm q-mb-sm"):

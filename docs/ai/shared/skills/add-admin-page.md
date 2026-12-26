@@ -52,8 +52,11 @@ from src._core.infrastructure.admin.base_admin_page import (
         ColumnConfig(field_name="id", header_name="ID", width=80),
         # ... one ColumnConfig per DTO field
         # searchable=True for text fields users will search by
-        # masked=True for sensitive fields (password, secret, token)
-        # hidden=True for fields not shown in list view
+        # masked=True for sensitive fields (password, secret, token); add
+        #   hidden=True to keep it off every screen and out of the browser
+        # hidden=True alone for fields shown on the detail view only
+        # datetime fields: header_name="... (UTC)", width=190
+        # count=True for counts that need thousands separators (not IDs)
     ],
     searchable_fields=[...],       # field_name list
     sortable_fields=[...],         # field_name list

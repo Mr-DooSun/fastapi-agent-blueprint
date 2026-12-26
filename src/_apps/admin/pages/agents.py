@@ -43,6 +43,10 @@ from src._core.infrastructure.admin.error_handler import (
     AdminErrorHandler,
     admin_error_boundary,
 )
+from src._core.infrastructure.admin.formatting import (
+    COUNT_FORMATTER,
+    format_timestamp,
+)
 from src._core.infrastructure.admin.layout import admin_layout, button_loading
 from src._core.infrastructure.admin.theme import EMPTY_DISPLAY, AdminClasses
 from src._core.infrastructure.agent.registry import AgentSpec, registered_agents
@@ -309,6 +313,7 @@ async def _render_recent_runs(holder: ui.column, *, link_runs: bool) -> None:
                         "headerName": "Duration (ms)",
                         "field": "duration_ms",
                         "width": 140,
+                        "valueFormatter": COUNT_FORMATTER,
                     },
                     {
                         "headerName": "Request ID",
@@ -331,7 +336,7 @@ async def _render_recent_runs(holder: ui.column, *, link_runs: bool) -> None:
 def _run_row(call: AiUsageDTO) -> dict[str, Any]:
     """The only fields that leave the server — see the module docstring."""
     return {
-        "started": call.occurred_at.isoformat(sep=" ", timespec="seconds"),
+        "started": format_timestamp(call.occurred_at),
         "agent": call.agent_name,
         "status": call.status,
         "duration_ms": call.duration_ms,

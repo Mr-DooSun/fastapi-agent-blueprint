@@ -8,6 +8,7 @@ from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.auth import require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import admin_error_boundary
+from src._core.infrastructure.admin.formatting import COUNT_FORMATTER, format_value
 from src._core.infrastructure.admin.layout import admin_layout
 from src._core.infrastructure.admin.theme import EMPTY_DISPLAY, AdminClasses
 from src.ai_usage.domain.dtos.ai_usage_dto import (
@@ -92,24 +93,29 @@ async def ai_usage_summary_page() -> None:
         return
 
     with ui.row().classes("q-gutter-md q-mb-md"):
-        c.stat_card("Calls", summary.call_count)
-        c.stat_card("Requests", summary.request_count)
-        c.stat_card("Tokens", summary.total_tokens)
-        c.stat_card("Input", summary.input_tokens)
-        c.stat_card("Output", summary.output_tokens)
+        c.stat_card("Calls", format_value(summary.call_count, count=True))
+        c.stat_card("Requests", format_value(summary.request_count, count=True))
+        c.stat_card("Tokens", format_value(summary.total_tokens, count=True))
+        c.stat_card("Input", format_value(summary.input_tokens, count=True))
+        c.stat_card("Output", format_value(summary.output_tokens, count=True))
 
     rows = [item.model_dump() for item in by_org]
     c.data_grid(
         [
             {"headerName": "Org", "field": "org_id"},
-            {"headerName": "Calls", "field": "call_count"},
-            {"headerName": "Requests", "field": "request_count"},
-            {"headerName": "Tokens", "field": "total_tokens"},
-            {"headerName": "Input", "field": "input_tokens"},
-            {"headerName": "Output", "field": "output_tokens"},
-            {"headerName": "Cache Read", "field": "cache_read_tokens"},
-            {"headerName": "Cache Write", "field": "cache_write_tokens"},
-            {"headerName": "Reasoning", "field": "reasoning_tokens"},
+            *(
+                {"headerName": name, "field": field, "valueFormatter": COUNT_FORMATTER}
+                for name, field in (
+                    ("Calls", "call_count"),
+                    ("Requests", "request_count"),
+                    ("Tokens", "total_tokens"),
+                    ("Input", "input_tokens"),
+                    ("Output", "output_tokens"),
+                    ("Cache Read", "cache_read_tokens"),
+                    ("Cache Write", "cache_write_tokens"),
+                    ("Reasoning", "reasoning_tokens"),
+                )
+            ),
         ],
         rows,
         compact=True,
@@ -159,8 +165,18 @@ async def ai_usage_request_page(request_id: str) -> None:
         [
             {"headerName": "Agent", "field": "agent", "minWidth": 250},
             {"headerName": "Status", "field": "status", "width": 110},
-            {"headerName": "Tokens", "field": "tokens", "width": 90},
-            {"headerName": "Duration (ms)", "field": "duration_ms", "width": 125},
+            {
+                "headerName": "Tokens",
+                "field": "tokens",
+                "width": 90,
+                "valueFormatter": COUNT_FORMATTER,
+            },
+            {
+                "headerName": "Duration (ms)",
+                "field": "duration_ms",
+                "width": 125,
+                "valueFormatter": COUNT_FORMATTER,
+            },
             {"headerName": "Prompt", "field": "prompt", "minWidth": 160},
             {"headerName": "Prompt version", "field": "prompt_version", "width": 135},
             {"headerName": "Started (UTC)", "field": "started", "width": 215},
