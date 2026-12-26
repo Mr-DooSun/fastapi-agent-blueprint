@@ -1,0 +1,159 @@
+"""A client that speaks ASGI to the example, without a server or a thread.
+
+Everything runs in one event loop, so no test depends on timing: a limit under
+test is set to zero and expires at once, all others are far away.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from dependency_injector import containers, providers
+from fastapi import FastAPI
+from starlette.types import Message
+
+from examples.streaming_chat.domain.services.streaming_chat_service import (
+    StreamingChatService,
+)
+from examples.streaming_chat.domain.value_objects.connection_limits import (
+    ConnectionLimits,
+)
+from examples.streaming_chat.infrastructure.di.streaming_chat_container import (
+    StreamingChatContainer,
+)
+from examples.streaming_chat.interface.server.bootstrap.streaming_chat_bootstrap import (
+    bootstrap_streaming_chat_domain,
+)
+from src.auth.domain.exceptions.auth_exceptions import InvalidTokenException
+
+TOKEN = "the-access-token"  # noqa: S105
+# A test that waits this long has failed. No passing test waits for it.
+_GUARD_SECONDS = 30
+_FAR_AWAY = 3600
+
+
+class FakeAuthUseCase:
+    """``failure`` makes the next checks fail, as an expiry or a deletion would."""
+
+    def __init__(self) -> None:
+        self.failure: Exception | None = None
+
+    async def get_current_user(self, token: str) -> Any:
+        if self.failure:
+            raise self.failure
+        if token != TOKEN:
+            raise InvalidTokenException()
+        return SimpleNamespace(id=7)
+
+
+@dataclass(frozen=True)
+class Closed:
+    code: int
+    reason: str
+
+
+class AsgiClient:
+    def __init__(self) -> None:
+        self.to_app: asyncio.Queue[Message] = asyncio.Queue()
+        self.from_app: asyncio.Queue[Message] = asyncio.Queue()
+        self.connection_lost = False
+
+    async def send_event(self, message: Message) -> None:
+        if self.connection_lost:
+            raise OSError("connection lost")
+        await self.from_app.put(message)
+
+    def send_text(self, text: str) -> None:
+        self.to_app.put_nowait({"type": "websocket.receive", "text": text})
+
+    def send(self, **message: Any) -> None:
+        self.send_text(json.dumps(message))
+
+    def leave(self, code: int = 1000) -> None:
+        self.to_app.put_nowait({"type": "websocket.disconnect", "code": code})
+
+    async def receive(self) -> dict[str, Any] | Closed:
+        event = await asyncio.wait_for(self.from_app.get(), _GUARD_SECONDS)
+        if event["type"] == "websocket.close":
+            return Closed(event["code"], event["reason"])
+        assert event["type"] == "websocket.send", event
+        return json.loads(event["text"])
+
+    async def log_in(self) -> None:
+        self.send(type="auth", accessToken=TOKEN)
+        assert await self.receive() == {"type": "ready"}
+
+
+@dataclass
+class Example:
+    app: FastAPI
+    container: Any
+    auth: FakeAuthUseCase
+
+    def set_limits(self, **limits: float) -> None:
+        values: dict[str, Any] = {
+            "auth_seconds": _FAR_AWAY,
+            "idle_seconds": _FAR_AWAY,
+            "connection_seconds": _FAR_AWAY,
+            **limits,
+        }
+        self.container.connection_limits.override(
+            providers.Object(ConnectionLimits(**values))
+        )
+
+    @asynccontextmanager
+    async def handshake(self, origin: str | None = None) -> AsyncIterator[AsgiClient]:
+        """Leaving the block waits until the endpoint has returned."""
+        client = AsgiClient()
+        client.to_app.put_nowait({"type": "websocket.connect"})
+        scope = {
+            "type": "websocket",
+            "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "path": "/v1/streaming-chat/ws",
+            "raw_path": b"/v1/streaming-chat/ws",
+            "query_string": b"",
+            "headers": [(b"origin", origin.encode())] if origin else [],
+            "subprotocols": [],
+        }
+        endpoint = asyncio.create_task(
+            self.app(scope, client.to_app.get, client.send_event)
+        )
+        try:
+            yield client
+            await asyncio.wait_for(endpoint, _GUARD_SECONDS)
+        finally:
+            endpoint.cancel()
+
+    @asynccontextmanager
+    async def connect(self) -> AsyncIterator[AsgiClient]:
+        async with self.handshake() as client:
+            accepted = await asyncio.wait_for(client.from_app.get(), _GUARD_SECONDS)
+            assert accepted["type"] == "websocket.accept"
+            yield client
+
+
+@pytest.fixture
+def example():
+    auth = FakeAuthUseCase()
+
+    class AuthContainer(containers.DeclarativeContainer):
+        auth_use_case = providers.Object(auth)
+
+    container = StreamingChatContainer(auth_container=AuthContainer())
+    container.allowed_origins.override(providers.Object(["https://app.example"]))
+    container.streaming_chat_service.override(
+        providers.Factory(StreamingChatService, piece_delay_seconds=0)
+    )
+    app = FastAPI()
+    bootstrap_streaming_chat_domain(app, container)
+    example = Example(app, container, auth)
+    example.set_limits()
+    yield example
+    container.unwire()

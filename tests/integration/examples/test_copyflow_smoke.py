@@ -64,6 +64,9 @@ _SCRUB_PREFIXES = (
 # consistent state (e.g. an InMemory worker task finishing in the background):
 # TestClient runs the app loop in a worker thread, so `time.sleep` here lets
 # the background task progress between attempts.
+#
+# A probe with `websocket` holds the messages to exchange, as (send, expect) pairs.
+# `{token}` in them stands for the access token from the probe with `keep_token`.
 _RUNNER = """
 import json, os, sys, time, traceback
 
@@ -74,7 +77,20 @@ try:
     from src._apps.server.app import app
 
     with TestClient(app, base_url="http://localhost") as client:
+        token = ""
         for probe in probes:
+            if "websocket" in probe:
+                # websocket_connect ignores base_url, and "testserver" is no allowed host.
+                with client.websocket_connect("ws://localhost" + probe["path"]) as ws:
+                    for send, expect in probe["websocket"]:
+                        ws.send_text(json.dumps(send).replace("{token}", token))
+                        for message in expect:
+                            got = ws.receive_json()
+                            if got != message:
+                                print("MESSAGE MISMATCH", probe["path"])
+                                print("got:", got, "want:", message)
+                                sys.exit(1)
+                continue
             method = probe["method"]
             path = probe["path"]
             key = probe.get("expect_key")
@@ -87,6 +103,8 @@ try:
                     data = resp.json().get("data") or {}
                 value_ok = key is None or data.get(key) == probe["expect_value"]
                 if status_ok and value_ok:
+                    if probe.get("keep_token"):
+                        token = resp.json()["data"]["accessToken"]
                     break
                 if time.monotonic() >= deadline:
                     if not status_ok:
@@ -201,6 +219,42 @@ CASES = (
         probes=(
             {"method": "POST", "path": "/v1/chat", "json": {"prompt": "hello"}},
             {"method": "GET", "path": "/v1/chat/1"},
+        ),
+    ),
+    ExampleCase(
+        id="streaming_chat",
+        copies=(("streaming_chat", "streaming_chat"),),
+        probes=(
+            {
+                "method": "POST",
+                "path": "/v1/auth/register",
+                "keep_token": True,
+                "json": {
+                    "username": "smoke",
+                    "fullName": "Smoke Test",
+                    "email": "smoke@example.com",
+                    "password": "Smoke-test-1",
+                },
+            },
+            # Also proves the wiring to the auth domain and its database.
+            {
+                "path": "/v1/streaming-chat/ws",
+                "websocket": (
+                    (
+                        {"type": "auth", "accessToken": "{token}"},
+                        [{"type": "ready"}],
+                    ),
+                    (
+                        {"type": "question", "text": "hello"},
+                        [
+                            {"type": "answer_delta", "text": "You "},
+                            {"type": "answer_delta", "text": "asked: "},
+                            {"type": "answer_delta", "text": "hello "},
+                            {"type": "answer_done"},
+                        ],
+                    ),
+                ),
+            },
         ),
     ),
     ExampleCase(

@@ -2,7 +2,8 @@
 
 Small, self-contained example applications built with this blueprint.
 Each example is a **contributor-built** reference showing one pattern —
-plain CRUD, background workers, cross-domain dependencies, LLM agents —
+plain CRUD, background workers, cross-domain dependencies, LLM agents,
+WebSockets —
 without the extra tooling that ships with the production reference
 domains in [`src/`](../src/).
 
@@ -145,6 +146,7 @@ Populated incrementally as contributors land the good-first-issues:
 | `chatbot_with_guardrails/` | Runtime LLM guardrails around a PydanticAI Agent | LLM-calling | ✅ [#256](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/256) |
 | `chatbot_with_memory/` | Multi-turn chatbot with session memory and history replay | LLM-calling | ✅ [#255](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/255) |
 | `web_search_chatbot/` | Agentic web-search tool use (DuckDuckGo, keyless) | LLM-calling | ✅ [#287](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/287) |
+| `streaming_chat/` | WebSocket: an answer in pieces, login in the first message, connection limits ([guide](../docs/tutorial/websocket.md)) | Stub answer, customer login | ✅ [#500](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/500) |
 
 Finished examples move from 🟡 to ✅ with a link to the PR that landed
 them. If an example you want is not on the list, open a

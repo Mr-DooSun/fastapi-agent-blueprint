@@ -11,6 +11,7 @@ Quick index for the `docs/` folder.
 | [quickstart.md](quickstart.md) | Boot the server in 60 seconds — SQLite, no external infra |
 | [canonical-demo.md](canonical-demo.md) | End-to-end walkthrough: JWT auth, RBAC, worker, RAG, OTEL, tests |
 | [tutorial/first-domain.md](tutorial/first-domain.md) | Build your first domain from scratch — both AI-assisted and manual paths |
+| [tutorial/websocket.md](tutorial/websocket.md) | Add a WebSocket endpoint to a domain — lifecycle, DI, authentication, limits, tests, deployment |
 | [ai-development.md](ai-development.md) | Set up Claude Code and Codex CLI, install skills |
 
 ## Adopting the blueprint
