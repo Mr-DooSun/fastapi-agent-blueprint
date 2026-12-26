@@ -15,13 +15,19 @@ from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 
 CONNECT = {"postgresql": asyncpg.connect, "mysql": aiomysql.connect}
 
+# In seconds. No connection shows that one of these is missing.
+LIMITS = {
+    "postgresql": {"timeout": 10, "command_timeout": 30},
+    "mysql": {"connect_timeout": 10},
+}
+
 
 @pytest.mark.parametrize("env", ["stg", "prod"])
 @pytest.mark.parametrize("engine", CONNECT)
 def test_the_async_driver_accepts_every_connect_option(env: str, engine: str):
     options = DatabaseConfig.from_env(env, engine).connect_args
 
-    assert options
+    assert LIMITS[engine].items() <= options.items()
     accepted = inspect.signature(CONNECT[engine]).parameters
     assert set(options) - set(accepted) == set()
 
