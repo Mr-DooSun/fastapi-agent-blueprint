@@ -57,9 +57,8 @@ class _SlowService:
         return SimpleNamespace(answer="done", citations=[]), 0
 
 
-@pytest.mark.parametrize("fail_first", [False, True])
-async def test_one_question_at_a_time(monkeypatch, fail_first):
-    service = _SlowService(fail_first=fail_first)
+async def _open_with(monkeypatch, service: _SlowService):
+    """The page over ``service``: its Ask button, the tasks clicks start, a click."""
     monkeypatch.setattr(
         docs_page.docs_admin_page, "_get_extra_service", lambda _name: service
     )
@@ -76,6 +75,7 @@ async def test_one_question_at_a_time(monkeypatch, fail_first):
     )
 
     async def click() -> None:
+        """Send the click without waiting for what it starts."""
         slot = ask.parent_slot
         assert slot is not None
         with slot:
@@ -85,6 +85,14 @@ async def test_one_question_at_a_time(monkeypatch, fail_first):
                     ClickEventArguments(sender=ask, client=client),
                 )
         await asyncio.sleep(0)
+
+    return ask, running, click
+
+
+@pytest.mark.parametrize("fail_first", [False, True])
+async def test_one_question_at_a_time(monkeypatch, fail_first):
+    service = _SlowService(fail_first=fail_first)
+    ask, running, click = await _open_with(monkeypatch, service)
 
     await click()
     # A click sent before the browser learned that the button is disabled.
@@ -100,4 +108,20 @@ async def test_one_question_at_a_time(monkeypatch, fail_first):
     # Answered or failed, the next question goes through.
     await click()
     await asyncio.gather(*running)
+    assert service.asked == ["why?", "why?"]
+
+
+async def test_a_cancelled_question_frees_the_page(monkeypatch):
+    # Nothing in the page catches a cancellation, so only its cleanup frees it.
+    service = _SlowService()
+    ask, running, click = await _open_with(monkeypatch, service)
+
+    await click()
+    running[0].cancel()
+    await asyncio.gather(*running, return_exceptions=True)
+    assert "loading" not in ask.props
+
+    service.release.set()
+    await click()
+    await asyncio.gather(*running[1:])
     assert service.asked == ["why?", "why?"]
