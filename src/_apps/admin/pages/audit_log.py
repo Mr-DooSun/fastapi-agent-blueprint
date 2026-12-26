@@ -91,11 +91,15 @@ async def audit_log_page() -> None:
             until=_parse_iso(until_input.value),
         )
 
+    # The filter the table was last asked for. Only Apply replaces it, so paging
+    # does not pick up what has been typed since.
+    state["filter"] = _build_filter()
+
     async def _refresh() -> None:
         async with button_loading(apply_btn):
             repo = get_audit_repository()
             rows, total = await repo.list_filtered(
-                _build_filter(), page=state["page"], page_size=_PAGE_SIZE
+                state["filter"], page=state["page"], page_size=_PAGE_SIZE
             )
         state["total"] = total
         grid_container.clear()
@@ -112,6 +116,7 @@ async def audit_log_page() -> None:
             )
 
     async def _apply() -> None:
+        state["filter"] = _build_filter()
         state["page"] = 1
         await _refresh()
 
