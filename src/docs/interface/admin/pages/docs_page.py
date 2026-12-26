@@ -49,7 +49,21 @@ async def docs_query_page() -> None:
         .classes("w-40")
     )
 
+    asking = False
+
     async def _run_query() -> None:
+        # A second click can be on its way before the browser learns that the
+        # button is disabled, so the page refuses it here.
+        nonlocal asking
+        if asking:
+            return
+        asking = True
+        try:
+            await _ask()
+        finally:
+            asking = False
+
+    async def _ask() -> None:
         question = (question_input.value or "").strip()
         if not question:
             ui.notify("Question is required", type="warning")
