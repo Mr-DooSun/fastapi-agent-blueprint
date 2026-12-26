@@ -9,17 +9,17 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 
 from migrations.env_utils import create_folder_if_not_exists, load_models
+from src._core.environment import KNOWN_ENVS, normalize_env
 from src._core.infrastructure.persistence.rdb.database import Base, create_sync_dsn
 
 # Load Alembic configuration file
 config = context.config
 
 # Resolve environment: ENV variable > alembic.ini > default "local"
-env = os.getenv("ENV") or config.get_main_option("env") or "local"
-valid_envs = {"quickstart", "local", "dev", "stg", "prod"}
-if env not in valid_envs:
+env = normalize_env(os.getenv("ENV") or config.get_main_option("env") or "local")
+if env not in KNOWN_ENVS:
     raise RuntimeError(
-        f"Invalid ENV '{env}'. Expected one of: {', '.join(sorted(valid_envs))}. "
+        f"Invalid ENV '{env}'. Expected one of: {', '.join(sorted(KNOWN_ENVS))}. "
         "Usage: ENV=local alembic upgrade head"
     )
 
