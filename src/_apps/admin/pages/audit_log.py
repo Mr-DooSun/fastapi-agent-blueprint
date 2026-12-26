@@ -73,8 +73,10 @@ async def audit_log_page() -> None:
         # One group, so a short line moves both and never leaves Until alone.
         # It stacks only where the two do not fit side by side.
         with ui.row().classes("items-end"):
-            since_input = c.text_field("Since (ISO)").classes("w-44")
-            until_input = c.text_field("Until (ISO)").classes("w-44")
+            # Wide enough to read back a time with microseconds and an offset,
+            # as in 2026-12-31T23:59:59.999999+09:00.
+            since_input = c.text_field("Since (ISO)").classes("w-80 max-w-full")
+            until_input = c.text_field("Until (ISO)").classes("w-80 max-w-full")
         apply_btn = ui.button("Apply", on_click=lambda: _apply()).props("color=primary")
 
     grid_container = ui.column().classes("w-full")

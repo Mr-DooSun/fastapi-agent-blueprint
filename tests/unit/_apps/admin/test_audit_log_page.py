@@ -72,6 +72,15 @@ async def test_since_and_until_wrap_together(monkeypatch):
     assert list(slot.parent) == [fields["Since (ISO)"], fields["Until (ISO)"]]
 
 
+@pytest.mark.parametrize("label", ["Since (ISO)", "Until (ISO)"])
+async def test_a_date_field_is_wide_enough_for_a_timestamp(monkeypatch, label):
+    elements = await _open(monkeypatch, 0)
+    [field] = [e for e in elements if e.props.get("label") == label]
+
+    # 20rem holds 2026-12-31T23:59:59.999999+09:00; CI has no browser to measure.
+    assert {"w-80", "max-w-full"} <= set(field.classes)
+
+
 class _Recorder:
     """150 rows, three pages; remembers each load and can hold or fail it.
 
