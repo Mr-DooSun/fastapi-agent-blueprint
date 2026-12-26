@@ -14,6 +14,9 @@ from sqlalchemy.ext.asyncio import (
 from sqlalchemy.orm import DeclarativeBase
 
 from src._core.exceptions.base_exception import BaseCustomException
+from src._core.infrastructure.persistence.rdb.bound_value_redaction import (
+    hide_bound_values_in_errors,
+)
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
 
@@ -113,13 +116,19 @@ def _engine_kwargs(
     on root. Instead, ``Database.__init__`` translates the flag into
     ``logging.getLogger('sqlalchemy.engine').setLevel(INFO)`` so SQL
     queries flow through the structlog pipeline exactly once.
+
+    With ``echo`` off, SQLAlchemy also leaves the parameters out of its
+    error messages. With ``echo`` on they are in the log anyway.
     """
     exclude: set[str] = {"echo"}
     if exclude_connect_args:
         exclude.add("connect_args")
     if engine == "sqlite":
         exclude.update(_SQLITE_EXCLUDED_POOL_KEYS)
-    return config.model_dump(exclude=exclude)
+    return {
+        **config.model_dump(exclude=exclude),
+        "hide_parameters": not config.echo,
+    }
 
 
 class Base(DeclarativeBase):
@@ -175,6 +184,9 @@ class Database:
         # structlog handler exactly once (#9).
         if config.echo:
             logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
+        else:
+            hide_bound_values_in_errors(self.engine)
+            hide_bound_values_in_errors(self.async_engine.sync_engine)
 
         # `async_sessionmaker`, not `sessionmaker(class_=AsyncSession)`: the
         # latter is typed to produce a sync `Session`, so every caller that used

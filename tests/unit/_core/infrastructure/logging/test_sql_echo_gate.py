@@ -22,6 +22,9 @@ from src._core.infrastructure.persistence.rdb.database import Database
 from tests.support.container_env import resolve_in_env
 
 _BOUND_VALUE = "bound-value-marker"
+# Checked on its own: with echo off the value is hidden even in a logged
+# statement, so its absence alone would not show that no SQL was logged.
+_STATEMENT = "echo_probe_statement"
 _SQL_LOGGERS = ("sqlalchemy.engine", "sqlalchemy.engine.Engine", "aiosqlite")
 
 
@@ -52,18 +55,24 @@ def _database(*, echo: bool) -> Database:
 
 
 async def _records_of_one_query(database: Database) -> list[dict]:
-    """Run one query and return the log records that carry its bound value."""
+    """Run one query and return the log records with its SQL or bound value."""
     buffer = io.StringIO()
     handler = logging.getLogger().handlers[0]
     assert isinstance(handler, logging.StreamHandler)
     handler.setStream(buffer)
     try:
         async with database.async_engine.connect() as connection:
-            await connection.execute(text("SELECT :value"), {"value": _BOUND_VALUE})
+            await connection.execute(
+                text(f"SELECT :value AS {_STATEMENT}"), {"value": _BOUND_VALUE}
+            )
     finally:
         await database.dispose()
     records = [json.loads(line) for line in buffer.getvalue().splitlines()]
-    return [record for record in records if _BOUND_VALUE in record["event"]]
+    return [
+        record
+        for record in records
+        if _STATEMENT in record["event"] or _BOUND_VALUE in record["event"]
+    ]
 
 
 @pytest.mark.parametrize("database_first", [False, True])
@@ -78,7 +87,7 @@ class TestEchoAloneDecides:
             database = _database(echo=echo)
         return await _records_of_one_query(database)
 
-    async def test_echo_off_logs_no_bound_value(
+    async def test_echo_off_logs_neither_sql_nor_value(
         self, fresh_sql_loggers: None, log_level: str, database_first: bool
     ):
         records = await self._run(
@@ -86,13 +95,16 @@ class TestEchoAloneDecides:
         )
         assert records == []
 
-    async def test_echo_on_logs_the_bound_value_once(
+    async def test_echo_on_logs_the_sql_and_the_value_once(
         self, fresh_sql_loggers: None, log_level: str, database_first: bool
     ):
         records = await self._run(
             echo=True, log_level=log_level, database_first=database_first
         )
-        assert [record["logger"] for record in records] == ["sqlalchemy.engine.Engine"]
+        assert {record["logger"] for record in records} == {"sqlalchemy.engine.Engine"}
+        logged = "".join(record["event"] for record in records)
+        assert logged.count(_STATEMENT) == 1
+        assert logged.count(_BOUND_VALUE) == 1
 
 
 _SERVER = """
@@ -111,7 +123,8 @@ def test_the_booted_process_logs_no_sql_with_echo_off(boot: str):
     """The same promise through each process's real bootstrap order.
 
     The second query runs with the logger raised by hand: it shows that the
-    probe would have seen the value if the process had logged it.
+    probe would have seen the statement if the process had logged it. The value
+    stays hidden even then, because the engine was created with echo off.
     """
     out = resolve_in_env(
         {
@@ -128,17 +141,20 @@ from sqlalchemy import text
 engine = core.database().engine
 
 
-def logged_values():
+def logged():
     buffer = io.StringIO()
     logging.getLogger().handlers[0].setStream(buffer)
     with engine.connect() as connection:
-        connection.execute(text("SELECT :value"), {{"value": "{_BOUND_VALUE}"}})
-    return buffer.getvalue().count("{_BOUND_VALUE}")
+        connection.execute(
+            text("SELECT :value AS {_STATEMENT}"), {{"value": "{_BOUND_VALUE}"}}
+        )
+    output = buffer.getvalue()
+    return [output.count("{_STATEMENT}"), output.count("{_BOUND_VALUE}")]
 
 
-echo_off = logged_values()
+echo_off = logged()
 logging.getLogger("sqlalchemy.engine").setLevel(logging.INFO)
-result = {{"echo_off": echo_off, "control": logged_values()}}
+result = {{"echo_off": echo_off, "control": logged()}}
 """,
     )
-    assert out == {"echo_off": 0, "control": 1}
+    assert out == {"echo_off": [0, 0], "control": [1, 0]}

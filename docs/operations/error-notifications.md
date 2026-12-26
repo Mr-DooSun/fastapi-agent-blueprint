@@ -286,8 +286,8 @@ gated error.
 
 ## Production caveat: the payload is un-redacted exception text
 
-**Nothing sanitizes the message before it leaves the process.** Which text goes
-out depends on which handler catches the error, and the difference matters:
+**The notifier does not sanitize the message before it leaves the process.** Which
+text goes out depends on which handler catches the error, and the difference matters:
 
 | Exception kind | Message sent | Data-exposure risk |
 |---|---|---|
@@ -295,7 +295,18 @@ out depends on which handler catches the error, and the difference matters:
 | Anything else (reaches `generic_exception_handler`) | `f"{type(exc).__name__}: {exc}"` — the exception's own `__str__`, verbatim | **high: whatever the library chose to put in its message** |
 
 The second row is the one to plan around, because library `__str__`
-implementations routinely include the offending values:
+implementations routinely include the offending values. A Pydantic error does so
+in every environment:
+
+```text
+ValidationError: 1 validation error for M
+age
+  Input should be a valid integer, unable to parse string as an integer
+  [type=int_parsing, input_value='alice@example.com', input_type=str]
+```
+
+A database error does so only while SQL echo is on (`DATABASE_ECHO`, the default
+in local and dev):
 
 ```text
 IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.email
@@ -303,11 +314,13 @@ IntegrityError: (sqlite3.IntegrityError) UNIQUE constraint failed: user.email
 [parameters: ('alice@example.com', ...)]
 ```
 
+With echo off, the default in stg and prod, `Database` hides the bound values. The
+statement is still sent, including any value written directly into it:
+
 ```text
-ValidationError: 1 validation error for M
-age
-  Input should be a valid integer, unable to parse string as an integer
-  [type=int_parsing, input_value='alice@example.com', input_type=str]
+IntegrityError: (sqlite3.IntegrityError) driver message hidden, SQL echo is off (code=SQLITE_CONSTRAINT_UNIQUE)
+[SQL: INSERT INTO user (email, ...) VALUES (?, ...)]
+[SQL parameters hidden due to hide_parameters=True]
 ```
 
 Standard RDB access does **not** take that path: `Database.session()` wraps
