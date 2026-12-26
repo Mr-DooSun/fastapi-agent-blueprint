@@ -68,6 +68,10 @@ async def docs_query_page() -> None:
         if not question:
             ui.notify("Question is required", type="warning")
             return
+        # The card only ever shows the answer to the question asked last, so an
+        # earlier one goes now and stays gone if this question fails.
+        answer_card.clear()
+        answer_card.classes(add=AdminClasses.HIDDEN)
         async with button_loading(ask_btn):
             try:
                 service = docs_admin_page._get_extra_service("query")
@@ -78,7 +82,6 @@ async def docs_query_page() -> None:
                 await AdminErrorHandler.handle(exc, context="docs_query")
                 return
 
-        answer_card.clear()
         answer_card.classes(remove=AdminClasses.HIDDEN)
         with answer_card:
             ui.label("Answer").classes("text-subtitle1 text-weight-bold")

@@ -14,6 +14,7 @@ from nicegui.client import Client  # noqa: E402
 from nicegui.events import ClickEventArguments, handle_event  # noqa: E402
 from nicegui.page import page as Page  # noqa: E402
 
+from src._core.infrastructure.admin.theme import AdminClasses  # noqa: E402
 from src.docs.interface.admin.pages import docs_page  # noqa: E402
 
 
@@ -42,19 +43,26 @@ async def test_ask_comes_before_the_answer(monkeypatch):
 
 
 class _SlowService:
-    """Holds every question until released; optionally fails the first one."""
+    """Holds every question until released; fails the calls listed in ``failing``."""
 
-    def __init__(self, *, fail_first: bool = False) -> None:
+    def __init__(self, *, failing: tuple[int, ...] = ()) -> None:
         self.asked: list[str] = []
         self.release = asyncio.Event()
-        self._fail_first = fail_first
+        self._failing = failing
 
     async def answer_question(self, *, question: str, top_k: int):
         self.asked.append(question)
+        number = len(self.asked)
         await self.release.wait()
-        if self._fail_first and len(self.asked) == 1:
+        if number in self._failing:
             raise RuntimeError("query backend down")
-        return SimpleNamespace(answer="done", citations=[]), 0
+        citation = SimpleNamespace(
+            source_title=f"source {number}",
+            source_id=number,
+            excerpt=f"excerpt {number}",
+            distance=None,
+        )
+        return SimpleNamespace(answer=f"answer {number}", citations=[citation]), 1
 
 
 async def _open_with(monkeypatch, service: _SlowService):
@@ -91,7 +99,7 @@ async def _open_with(monkeypatch, service: _SlowService):
 
 @pytest.mark.parametrize("fail_first", [False, True])
 async def test_one_question_at_a_time(monkeypatch, fail_first):
-    service = _SlowService(fail_first=fail_first)
+    service = _SlowService(failing=(1,) if fail_first else ())
     ask, running, click = await _open_with(monkeypatch, service)
 
     await click()
@@ -125,3 +133,63 @@ async def test_a_cancelled_question_frees_the_page(monkeypatch):
     await click()
     await asyncio.gather(*running[1:])
     assert service.asked == ["why?", "why?"]
+
+
+def _answer_card(ask: ui.button) -> ui.card:
+    return next(e for e in ask.client.elements.values() if isinstance(e, ui.card))
+
+
+def _answer_on_screen(ask: ui.button) -> list[str]:
+    """The labels of the answer card; nothing while it is hidden."""
+    card = _answer_card(ask)
+    if AdminClasses.HIDDEN in card.classes:
+        return []
+    return [e.text for e in card.descendants() if isinstance(e, ui.label)]
+
+
+async def test_an_earlier_answer_is_gone_once_the_next_question_starts(monkeypatch):
+    service = _SlowService(failing=(2,))
+    ask, running, click = await _open_with(monkeypatch, service)
+
+    async def finish() -> None:
+        service.release.set()
+        await asyncio.gather(*running)
+        service.release.clear()
+
+    await click()
+    await finish()
+    assert {"answer 1", "excerpt 1"} <= set(_answer_on_screen(ask))
+
+    await click()
+    assert _answer_on_screen(ask) == [], "while the next question runs"
+    assert AdminClasses.HIDDEN in _answer_card(ask).classes
+    await finish()
+    assert _answer_on_screen(ask) == [], "after it failed"
+    assert AdminClasses.HIDDEN in _answer_card(ask).classes
+
+    await click()
+    await finish()
+    shown = set(_answer_on_screen(ask))
+    assert {"answer 3", "excerpt 3"} <= shown
+    assert not {"answer 1", "excerpt 1"} & shown
+
+
+async def test_an_empty_question_leaves_the_answer_on_screen(monkeypatch):
+    service = _SlowService()
+    service.release.set()
+    ask, running, click = await _open_with(monkeypatch, service)
+    await click()
+    await asyncio.gather(*running)
+    before = _answer_on_screen(ask)
+
+    notices: list[str] = []
+    monkeypatch.setattr(ui, "notify", lambda message, **_: notices.append(message))
+    next(
+        e for e in ask.client.elements.values() if isinstance(e, ui.textarea)
+    ).set_value("   ")
+    await click()
+    await asyncio.gather(*running)
+
+    assert notices == ["Question is required"]
+    assert service.asked == ["why?"], "nothing was asked"
+    assert _answer_on_screen(ask) == before
