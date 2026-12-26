@@ -10,7 +10,7 @@
   `examples/url_shortener/` (CRUD `link` domain + Taskiq cleanup worker sharing one `LinkService`, #239), `examples/simple_chatbot/` (first real-LLM example — stateless PydanticAI Agent, `StubChatbot` fallback, #249),
   `examples/chatbot_with_memory/` (multi-turn session memory replayed via PydanticAI `message_history`, `StubChatbotMemory` fallback, #255), `examples/chatbot_with_guardrails/` (shared runtime guardrails around a
   PydanticAI Agent — prompt-injection input block, #256), `examples/web_search_chatbot/` (real web search via PydanticAI `duckduckgo_search_tool()` + keyless `StubChatbot` fallback; new `pydantic-ai-duckduckgo` extra; DI
-  selector keys off `settings.llm_model_name` alone, #259) — see [`examples/README.md`](../../examples/README.md)
+  selector keys off `settings.llm_model_name` alone, #259), `examples/streaming_chat/` (WebSocket: a stub answer in pieces, customer token in the first message, connection limits, #1) — see [`examples/README.md`](../../examples/README.md)
 - Infrastructure: RDB (PostgreSQL/MySQL/SQLite), DynamoDB, Storage (S3/MinIO), S3 Vectors, InMemory Vectors (quickstart; selected by `VECTOR_STORE_TYPE`, boot-validated since #328 — its filter support is a strict subset
   of the S3 syntax and raises rather than ignoring the rest), Embedding (PydanticAI + StubEmbedder fallback), LLM (PydanticAI Agent + TestModel stub fallback via `build_stub_llm_model`), RagPipeline (+ StubAnswerAgent),
   Broker (SQS/RabbitMQ/InMemory), Structured logging (structlog + asgi-correlation-id), JWT auth (HS256 v1), Error Notification (Slack/Discord webhook alerts from the HTTP exception handlers and Taskiq worker task

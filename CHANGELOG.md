@@ -46,6 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- WebSocket guide and example (#1). `docs/tutorial/websocket.md` explains how to add a
+  WebSocket endpoint to a domain, with `examples/streaming_chat/` as the working code. The
+  server itself has no new endpoint: the example runs only after you copy it to `src/`.
 - MCP server for AI clients (#18, ADR 068). A separate, optional process that offers
   `docs_list_documents`, `docs_get_document` and `classify_text` as read-only tools. It
   is off by default and needs the `mcp` extra and `MCP_ENABLED=true`. Over HTTP
