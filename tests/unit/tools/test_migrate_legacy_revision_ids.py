@@ -146,6 +146,27 @@ def test_leaves_an_unknown_value_alone(tmp_path: Path) -> None:
     assert _stored(db) == ["9999_someone_elses_revision"]
 
 
+def test_the_env_file_does_not_depend_on_the_letter_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "_env").mkdir()
+    (tmp_path / "_env" / "prod.env").touch()
+    # The requested name is compared, because a file system that ignores the
+    # letter case would open the file under either one.
+    loaded: list[str] = []
+    monkeypatch.setattr(
+        _module, "load_dotenv", lambda dotenv_path, **_: loaded.append(dotenv_path.name)
+    )
+    monkeypatch.setattr(_module, "_REPO_ROOT", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["migrate_legacy_revision_ids.py"])
+    monkeypatch.setenv("ENV", "PROD")
+    monkeypatch.setenv("DATABASE_ENGINE", "sqlite")
+    monkeypatch.setenv("DATABASE_NAME", str(tmp_path / "fresh.db"))
+
+    assert _module.main() == 0
+    assert loaded == ["prod.env"]
+
+
 def test_rename_targets_are_the_ids_that_ship() -> None:
     versions = Path(__file__).resolve().parents[3] / "migrations" / "versions"
     shipped = {p.stem for p in versions.glob("*.py") if p.name != "__init__.py"}
