@@ -7,8 +7,9 @@ exposed by accident.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Awaitable, Callable
-from typing import get_type_hints
+from typing import Any, get_type_hints
 
 from mcp.server.mcpserver.tools import Tool
 from mcp.types import ToolAnnotations
@@ -55,9 +56,31 @@ class McpToolRegistry:
                 annotations=ToolAnnotations(read_only_hint=True),
                 structured_output=True,
             )
+            tool.fn = _declared_fields_only(fn, returns)
             # Published so that clients know; McpToolServer enforces it.
             tool.parameters["additionalProperties"] = False
             self._tools[name] = tool
             return fn
 
         return register
+
+
+def _declared_fields_only[R: McpToolResult](
+    fn: Callable[..., Awaitable[Any]], declared: type[R]
+) -> Callable[..., Awaitable[Any]]:
+    """Reduce a returned subclass to the ``declared`` type.
+
+    The SDK serializes the object it gets, so without this the fields that only a
+    subclass has would leave, although the published schema does not name them.
+    """
+
+    @functools.wraps(fn)
+    async def call(**arguments: Any) -> Any:
+        result = await fn(**arguments)
+        if type(result) is declared or not isinstance(result, declared):
+            return result  # anything but a subclass is for the SDK to validate
+        return declared.model_validate(
+            result.model_dump(include=set(declared.model_fields)), by_name=True
+        )
+
+    return call

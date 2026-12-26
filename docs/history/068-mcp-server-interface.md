@@ -38,7 +38,8 @@ of the REST API and get the same access as there.
 
 ### Library
 - **Official SDK `mcp` 2.x (selected).** Resolving it leaves the packages of a core
-  install unchanged on Python 3.12–3.14.
+  install unchanged on Python 3.12–3.14. The lock file for Python 3.15 changes in four
+  packages; see Consequences.
 - **`fastmcp` 4.x.** It has more features, but needs Starlette 1.x. Resolving it moved
   FastAPI 0.128.0 to 0.168.5 and Starlette 0.50.0 to 1.11.2 for every install, and 4
   existing tests failed. The latest 3.x has the same requirement.
@@ -80,6 +81,15 @@ stdio and `classify_text` follow in the second pull request of #18.
   domain cannot forget these, because it only declares functions.
 - **Bounds live on the parameters.** The same annotation validates a call and is
   published to the client.
+- **Four size limits.** A request body holds at most 1 MB, a document list 20 entries, one
+  part of a document 20,000 characters, and a result 256 KB. A part is cut shorter when
+  its characters grow in JSON, so that every document can be read to its end.
+- **Log records name the place, not the data.** A failed call is logged with the types and
+  code locations of its errors. Their text is left out, because a database error quotes
+  its SQL and the bound values.
+- **A lost client cancels its call.** The SDK does this for protocol 2026-07-28. A small
+  middleware does it for older protocols. The tool is cancelled once and may finish its
+  cleanup, so that a database connection goes back to the pool.
 - **Unset means closed.** Off by default, bound to loopback, loopback `Host` only, no
   browser `Origin`. In stg/prod the accepted hosts must be named, and a wildcard is
   rejected everywhere.
@@ -114,7 +124,16 @@ stdio and `classify_text` follow in the second pull request of #18.
 - **Document content is untrusted input for the client's model.** The tool description
   says so; the server cannot enforce how a client treats it.
 - **Failures are logged, not alerted.** The webhook alerts of #17 / #310 cover the HTTP
-  API and the worker. An MCP failure writes `mcp_tool_failed` or the SDK's error record.
+  API and the worker. An MCP failure writes `mcp_tool_failed`.
+- **TLS belongs in front.** The process speaks plain HTTP and binds to loopback. To accept
+  clients from other machines, put a reverse proxy with TLS in front of it and name the
+  public host in `MCP_ALLOWED_HOSTS`. Access tokens would otherwise cross the network in
+  the clear.
+- **Python 3.15 is locked differently.** The SDK requires a newer pydantic there, so the
+  lock file holds a second version of pydantic, pydantic-core, typing-extensions and
+  typing-inspection for Python 3.15 or later. No working install changes: the lock file
+  before this decision cannot be installed on 3.15 either, because `psycopg-binary` 3.3.2
+  has no build for it.
 - **No rate limit**, as on the REST API.
 - **Revisit when** desktop clients become a main use (long-lived tokens or OAuth), a
   write tool is requested, or S3 Vectors deployments want a docs question tool.

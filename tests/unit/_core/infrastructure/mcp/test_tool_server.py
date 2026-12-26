@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Annotated, Any
 
 import pytest
 from pydantic import BaseModel, Field
+from sqlalchemy import create_engine
+from sqlalchemy import text as sql
+from structlog.processors import format_exc_info
 from structlog.testing import capture_logs
 
 pytest.importorskip("mcp")
@@ -27,8 +31,24 @@ class _Echo(McpToolResult):
     text: str
 
 
+class _EchoAndMore(_Echo):
+    password: str
+
+
+class _Nested(McpToolResult):
+    one: _Echo
+    many: list[_Echo]
+
+
 class _PlainModel(BaseModel):
     password: str
+
+
+def _fail_a_query(value: str) -> None:
+    with create_engine("sqlite://", echo=False).connect() as connection:
+        connection.execute(
+            sql("SELECT * FROM no_such_table WHERE v = :v"), {"v": value}
+        )
 
 
 def _registry() -> McpToolRegistry:
@@ -56,6 +76,30 @@ def _registry() -> McpToolRegistry:
     async def huge() -> _Echo:
         return _Echo(text="x" * MAX_RESULT_BYTES)
 
+    @registry.tool(name="subclass", description="Returns more than declared")
+    async def subclass() -> _Echo:
+        return _EchoAndMore(text="hi", password="hunter2")
+
+    @registry.tool(name="nested", description="Returns more than declared, inside")
+    async def nested() -> _Nested:
+        more = _EchoAndMore(text="hi", password="hunter2")
+        return _Nested(one=more, many=[more])
+
+    @registry.tool(name="query_crash", description="A query fails")
+    async def query_crash(value: str) -> _Echo:
+        _fail_a_query(value)
+        raise NotImplementedError
+
+    @registry.tool(name="query_mapped", description="A query fails, curated")
+    async def query_mapped(value: str) -> _Echo:
+        try:
+            _fail_a_query(value)
+        except Exception as exc:
+            raise BaseCustomException(
+                status_code=500, message="Database error", error_code="DB"
+            ) from exc
+        raise NotImplementedError
+
     return registry
 
 
@@ -74,7 +118,8 @@ async def _call(
     """Call through a real client; return (is_error, text, log records)."""
     async with Client(_server(user_id)) as client:
         await client.list_tools()
-        with capture_logs() as logs:
+        # Rendered as in production, so that an exception shows its full text.
+        with capture_logs(processors=[format_exc_info]) as logs:
             result = await client.call_tool(name, arguments or {})
     (content,) = result.content
     assert isinstance(content, TextContent)
@@ -115,6 +160,16 @@ class TestCalls:
         assert logs[-1]["tool"] is None
         assert "no-such-tool" not in str(logs)
 
+    @pytest.mark.parametrize("name", ["subclass", "nested"])
+    async def test_a_field_only_a_subclass_has_does_not_leave(self, name: str):
+        async with Client(_server()) as client:
+            result = await client.call_tool(name, {})
+        assert not result.is_error
+        sent = result.model_dump_json()
+        assert "hi" in sent
+        assert "password" not in sent
+        assert "hunter2" not in sent
+
     async def test_no_caller_means_no_call(self):
         is_error, text, logs = await _call("echo", {"text": "hi"}, user_id=None)
         assert (is_error, text) == (True, "Authentication required")
@@ -141,6 +196,36 @@ class TestFailures:
         is_error, text, logs = await _call("crash")
         assert (is_error, text) == (True, "Error executing tool crash")
         assert logs[-1]["outcome"] == "error"
+
+    @pytest.mark.parametrize(
+        ("name", "code", "outcome"),
+        [("query_crash", None, "error"), ("query_mapped", "DB", "failed")],
+    )
+    async def test_a_failed_query_is_logged_without_its_values(
+        self,
+        caplog: pytest.LogCaptureFixture,
+        name: str,
+        code: str | None,
+        outcome: str,
+    ):
+        caplog.set_level(logging.DEBUG)
+        _, text, logs = await _call(name, {"value": "secret-value"})
+
+        written = str(logs) + caplog.text  # ours, and what the SDK writes
+        for private in ("secret-value", "SELECT", "no_such_table"):
+            assert private not in text + written
+
+        failure, call = logs
+        assert failure["event"] == "mcp_tool_failed"
+        assert (failure["tool"], failure["error_code"]) == (name, code)
+        assert "sqlalchemy.exc.OperationalError" in failure["traceback"]
+        assert "in _fail_a_query" in failure["traceback"]
+        assert call["outcome"] == outcome
+
+    def test_only_the_sdk_logger_of_tool_calls_is_silenced(self):
+        _server()
+        for name in ("mcp", "mcp.server", "mcp.server.streamable_http_manager"):
+            assert logging.getLogger(name).isEnabledFor(logging.WARNING)
 
     async def test_an_oversized_result_is_refused(self):
         is_error, text, _ = await _call("huge")

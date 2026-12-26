@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 from typing import Any, Literal
 from uuid import uuid4
 
@@ -14,6 +15,8 @@ import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
+from sqlalchemy import event, text
+from structlog.testing import capture_logs
 
 from src._apps.mcp import bootstrap
 from src._core.common.jwt_codec import JwtCodecConfig, JwtTokenCodec
@@ -230,53 +233,198 @@ class TestRequestLimits:
         )
         assert response.status_code == status
 
-    async def test_an_oversized_body_is_refused(self, mcp_url: str, tokens):
+    @pytest.mark.parametrize("protocol", ["2025-11-25", "2026-07-28"])
+    @pytest.mark.parametrize("chunked", [False, True])
+    async def test_an_oversized_body_is_refused(
+        self, mcp_url: str, tokens, chunked: bool, protocol: str
+    ):
+        async def in_chunks():
+            for _ in range(bootstrap.MAX_REQUEST_BYTES // 65536 + 1):
+                yield b" " * 65536
+
         response = await _post(
             mcp_url,
             {
                 "Authorization": f"Bearer {tokens.access_token}",
                 "Content-Type": "application/json",
+                "MCP-Protocol-Version": protocol,
             },
-            content=b" " * (bootstrap.MAX_REQUEST_BYTES + 1),
+            content=in_chunks()
+            if chunked
+            else b" " * (bootstrap.MAX_REQUEST_BYTES + 1),
         )
         assert response.status_code == 413
 
 
+async def test_content_that_grows_when_encoded_can_be_read_to_the_end(
+    mcp_url: str, mcp_container, tokens
+):
+    """20,000 control characters and a long source are more than one result holds."""
+    content = "\x01" * MAX_CONTENT_CHARS + '"\\\n\U0001f600' * 9_000 + "end"
+    document = await (
+        mcp_container.docs_container()
+        .document_service()
+        .create_without_ingestion(
+            CreateDocumentRequest(
+                title="\x01" * 255, content=content, source="\x01" * 1024
+            )
+        )
+    )
+    parts: list[str] = []
+    offset: int | None = 0
+    async with _http(tokens.access_token) as http:
+        transport = streamable_http_client(mcp_url, http_client=http)
+        async with Client(transport) as client:
+            while offset is not None:
+                part = await client.call_tool(
+                    "docs_get_document", {"document_id": document.id, "offset": offset}
+                )
+                assert not part.is_error, part.content
+                assert part.structured_content is not None
+                parts.append(part.structured_content["content"])
+                offset = part.structured_content["next_offset"]
+
+    assert "".join(parts) == content
+    assert max(map(len, parts)) <= MAX_CONTENT_CHARS
+    assert len(parts) > len(content) // MAX_CONTENT_CHARS + 1  # some were shortened
+
+
+@pytest.mark.parametrize("protocol", ["2026-07-28", "2025-11-25", None])
 async def test_a_disconnect_cancels_the_call_and_the_server_goes_on(
-    mcp_container, tokens, monkeypatch: pytest.MonkeyPatch
+    mcp_container, test_db, tokens, monkeypatch: pytest.MonkeyPatch, protocol
 ):
     started, cancelled = asyncio.Event(), asyncio.Event()
+    header = {"Authorization": f"Bearer {tokens.access_token}"}
 
-    def with_a_slow_tool(container) -> McpToolRegistry:
+    def with_test_tools(container) -> McpToolRegistry:
         registry = McpToolRegistry()
 
         @registry.tool(name="slow", description="Never finishes")
         async def slow() -> _Done:
-            started.set()
             try:
-                await asyncio.sleep(60)
+                async with test_db.session() as session:
+                    await session.execute(text("SELECT 1"))
+                    started.set()
+                    await asyncio.sleep(60)
             except asyncio.CancelledError:
                 cancelled.set()
                 raise
             return _Done(done=True)
 
+        @registry.tool(name="quick", description="Finishes")
+        async def quick() -> _Done:
+            return _Done(done=True)
+
         return registry
 
-    monkeypatch.setattr(bootstrap, "register_domain_tools", with_a_slow_tool)
-    async with serve(bootstrap.build_http_app(mcp_container)) as url:
-
-        async def call_slow() -> None:
+    async def call(url: str, name: str) -> None:
+        if protocol == "2026-07-28":
             async with _http(tokens.access_token) as http:
                 transport = streamable_http_client(url, http_client=http)
-                async with Client(transport, mode="2026-07-28") as client:
-                    await client.session.call_tool("slow", {})
+                async with Client(transport, mode=protocol) as client:
+                    await client.session.call_tool(name, {})
+            return
+        headers = {"Accept": _HEADERS["Accept"]} | header
+        if protocol:
+            headers["MCP-Protocol-Version"] = protocol
+        async with httpx2.AsyncClient(timeout=10) as http:
+            request = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
+            response = await http.post(
+                url,
+                headers=headers,
+                json=request | {"params": {"name": name, "arguments": {}}},
+            )
+            assert response.json()["result"]["structuredContent"] == {"done": True}
 
-        call = asyncio.create_task(call_slow())
-        async with asyncio.timeout(10):
-            await started.wait()
-            call.cancel()
-            await cancelled.wait()
-        await asyncio.gather(call, return_exceptions=True)
+    # The slow tool must give its connection back, not lose it.
+    pooled = Counter[str]()
+    for name in ("checkout", "checkin", "invalidate", "close"):
+        event.listen(
+            test_db.async_engine.sync_engine,
+            name,
+            lambda *_, name=name: pooled.update([name]),
+        )
 
-        header = {"Authorization": f"Bearer {tokens.access_token}"}
+    monkeypatch.setattr(bootstrap, "register_domain_tools", with_test_tools)
+    async with serve(bootstrap.build_http_app(mcp_container)) as url:
+        with capture_logs() as logs:
+            await call(url, "quick")
+            slow_call = asyncio.create_task(call(url, "slow"))
+            async with asyncio.timeout(10):
+                await started.wait()
+                slow_call.cancel()
+                await cancelled.wait()
+                while len(_outcomes(logs)) < 2:
+                    await asyncio.sleep(0.01)
+            await asyncio.gather(slow_call, return_exceptions=True)
+        assert _outcomes(logs) == [("quick", "ok"), ("slow", "cancelled")]
+        assert pooled["checkout"] == pooled["checkin"] > 0
+        assert pooled["invalidate"] == pooled["close"] == 0
+
         assert (await _post(url, header, json=_LIST_TOOLS)).status_code == 200
+
+
+def _outcomes(logs) -> list[tuple[str, str]]:
+    return [
+        (record["tool"], record["outcome"])
+        for record in logs
+        if record["event"] == "mcp_tool_call"
+    ]
+
+
+class TestCancelOldProtocolOnDisconnect:
+    """The middleware alone, with an ASGI app and client made for the case."""
+
+    @staticmethod
+    async def _run(app, incoming: asyncio.Queue[dict]) -> list[dict]:
+        sent: list[dict] = []
+
+        async def send(message) -> None:
+            sent.append(message)
+
+        scope = {"type": "http", "method": "POST", "path": "/mcp", "headers": []}
+        async with asyncio.timeout(5):
+            await bootstrap.CancelOldProtocolOnDisconnect(app)(
+                scope, incoming.get, send
+            )
+        return sent
+
+    async def test_a_started_streaming_response_is_not_cut_off(self):
+        incoming: asyncio.Queue[dict] = asyncio.Queue()
+        incoming.put_nowait({"type": "http.request"})
+
+        async def app(scope, receive, send) -> None:
+            await receive()
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            incoming.put_nowait({"type": "http.disconnect"})
+            for part in (b"a", b"b"):
+                await asyncio.sleep(0.02)
+                await send(
+                    {"type": "http.response.body", "body": part, "more_body": True}
+                )
+            await send({"type": "http.response.body", "body": b""})
+
+        sent = await self._run(app, incoming)
+        assert [message.get("body") for message in sent] == [None, b"a", b"b", b""]
+
+    async def test_the_app_gets_every_part_of_the_body(self):
+        incoming: asyncio.Queue[dict] = asyncio.Queue()
+        for part in (b"1", b"2", b"3"):
+            incoming.put_nowait(
+                {"type": "http.request", "body": part, "more_body": part != b"3"}
+            )
+        got: list[bytes] = []
+
+        async def app(scope, receive, send) -> None:
+            more = True
+            while more:
+                await asyncio.sleep(0)
+                message = await receive()
+                got.append(message["body"])
+                more = message["more_body"]
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b"ok"})
+
+        sent = await self._run(app, incoming)
+        assert got == [b"1", b"2", b"3"]
+        assert sent[0]["status"] == 200

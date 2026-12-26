@@ -3,16 +3,20 @@
 The SDK validates declared arguments and withholds the text of unexpected
 errors. This adds what it does not do: refuse undeclared arguments, pass on the
 curated message of an expected error, bound the result, and write one log record
-per call without arguments, results or tokens.
+per call. No record holds arguments, results, tokens or the text of an exception,
+which can repeat them: a database error quotes its SQL and bound values.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
-from collections.abc import Callable
+import traceback
+from collections.abc import Callable, Coroutine
 from typing import Any
 
+import anyio
 import structlog
 from mcp.server.auth.provider import TokenVerifier
 from mcp.server.auth.settings import AuthSettings
@@ -50,10 +54,9 @@ class McpToolServer(MCPServer):
         )
         self._parameters = {tool.name: tool.parameters for tool in registry.tools}
         self._current_user_id = current_user_id
-        # Its INFO record per failed call repeats the message, which can name an
-        # argument value. ``mcp_tool_call`` below covers those calls; tracebacks
-        # of unexpected errors are ERROR and stay.
-        logging.getLogger("mcp.server.mcpserver.server").setLevel(logging.WARNING)
+        # It logs the message of every failed call and the full text of every
+        # crash. ``mcp_tool_call`` and ``mcp_tool_failed`` cover both instead.
+        logging.getLogger("mcp.server.mcpserver.server").setLevel(logging.CRITICAL)
 
     async def call_tool(
         self,
@@ -68,12 +71,22 @@ class McpToolServer(MCPServer):
             if user_id is None:
                 raise ToolError("Authentication required")
             self._refuse_undeclared_arguments(name, arguments)
-            result = await super().call_tool(name, arguments, context)
+            result = await _cancelled_only_once(
+                super().call_tool(name, arguments, context)
+            )
             _refuse_oversized_result(name, result)
             outcome = "ok"
             return result
         except UnexpectedToolError as exc:
-            expected = _expected_error(exc.__cause__)
+            cause = exc.__cause__ or exc
+            expected = _expected_error(cause)
+            if expected is None or expected.status_code >= 500:
+                _logger.error(
+                    "mcp_tool_failed",
+                    tool=name,
+                    error_code=expected.error_code if expected else None,
+                    traceback=_traceback_without_messages(cause),
+                )
             if expected is None:
                 outcome = "error"
                 raise
@@ -105,22 +118,55 @@ class McpToolServer(MCPServer):
             raise ToolError(f"Undeclared argument. {name} accepts: {allowed}")
 
 
-def _expected_error(cause: BaseException | None) -> BaseCustomException | None:
+async def _cancelled_only_once[T](call: Coroutine[Any, Any, T]) -> T:
+    """Run ``call``; when cancelled, let it clean up before going on.
+
+    The SDK cancels through anyio, which cancels every further ``await`` too. A
+    tool could then not close its database session, and the pool would drop the
+    connection. A task of its own gets the cancellation once.
+    """
+    task = asyncio.create_task(call)
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        task.cancel()
+        with anyio.CancelScope(shield=True):
+            await asyncio.wait([task])
+        if not task.cancelled():
+            task.exception()  # seen; asyncio would log its text otherwise
+        raise
+
+
+def _expected_error(cause: BaseException) -> BaseCustomException | None:
     """The curated error behind ``cause``, if its message may be sent.
 
     Same rule as the HTTP exception handlers: a ``BaseCustomException`` carries a
-    message written for the caller, and a provider SDK error maps to one. A 5xx
-    is logged here because nothing else would record what broke.
+    message written for the caller, and a provider SDK error maps to one.
     """
     if isinstance(cause, BaseCustomException):
-        expected = cause
-    elif isinstance(cause, Exception):
-        expected = try_map_llm_error(cause)
-    else:
-        expected = None
-    if expected is not None and expected.status_code >= 500:
-        _logger.error("mcp_tool_failed", exc_info=cause, error_code=expected.error_code)
-    return expected
+        return cause
+    return try_map_llm_error(cause) if isinstance(cause, Exception) else None
+
+
+def _traceback_without_messages(error: BaseException) -> str:
+    """Type and code location of ``error`` and of each error it came from.
+
+    Source lines are left out as well: they can spell out a query.
+    """
+    parts: list[str] = []
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        parts.append(f"{type(current).__module__}.{type(current).__qualname__}\n")
+        parts.extend(
+            f"  {frame.filename}:{frame.lineno} in {frame.name}\n"
+            for frame in traceback.extract_tb(current.__traceback__)
+        )
+        current = current.__cause__ or (
+            None if current.__suppress_context__ else current.__context__
+        )
+    return "".join(parts)
 
 
 def _refuse_oversized_result(

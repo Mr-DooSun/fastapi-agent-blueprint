@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+import asyncio
 import importlib
 import importlib.util
 
+import anyio
 import structlog
 from asgi_correlation_id import CorrelationIdMiddleware
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS
 from pydantic import AnyHttpUrl
 from starlette.applications import Starlette
+from starlette.datastructures import Headers
+from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src._apps.mcp.auth import CustomerTokenVerifier, token_user_id
 from src._core.config import settings
@@ -65,6 +71,59 @@ def register_domain_tools(container) -> McpToolRegistry:
     return registry
 
 
+class CancelOldProtocolOnDisconnect:
+    """Cancel a request, and so its tool, when a client of an old protocol leaves.
+
+    The SDK's ``json_cancel_on_disconnect`` covers protocol 2026-07-28 only. For
+    older clients the tool would run to its end and be logged as ``ok``.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not _is_old_protocol(scope):
+            await self.app(scope, receive, send)
+            return
+
+        body_read = asyncio.Event()
+        response_started = False
+
+        async def receive_body() -> Message:
+            message = await receive()
+            if not message.get("more_body", False):
+                body_read.set()
+            return message
+
+        async def send_response(message: Message) -> None:
+            nonlocal response_started
+            response_started = True
+            await send(message)
+
+        async def watch(request: anyio.CancelScope) -> None:
+            await body_read.wait()  # until then the messages belong to the app
+            while (await receive())["type"] != "http.disconnect":
+                pass
+            if not response_started:
+                request.cancel()
+
+        with anyio.CancelScope() as request:
+            watcher = asyncio.create_task(watch(request))
+            try:
+                await self.app(scope, receive_body, send_response)
+            finally:
+                watcher.cancel()
+        if request.cancelled_caught:
+            # Nobody receives it. It gives the request log a status.
+            await Response(status_code=499)(scope, receive, send)
+
+
+def _is_old_protocol(scope: Scope) -> bool:
+    # A client that sends no version is an old one too; the SDK decides the same.
+    version = Headers(scope=scope).get("mcp-protocol-version")
+    return version is None or version in HANDSHAKE_PROTOCOL_VERSIONS
+
+
 def build_http_app(container) -> Starlette:
     """The Streamable HTTP application. Every request needs a customer token."""
     server = McpToolServer(
@@ -94,6 +153,7 @@ def build_http_app(container) -> Starlette:
     )
     # The last one added is the outermost: the request ID exists before the log
     # middleware binds it.
+    app.add_middleware(CancelOldProtocolOnDisconnect)
     app.add_middleware(RequestLogMiddleware)
     app.add_middleware(CorrelationIdMiddleware)
     return app

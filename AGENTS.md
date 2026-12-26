@@ -180,7 +180,7 @@ Each concern has exactly one home. Do not duplicate or split these across layers
 | Provider SDK exception translation | `_core/infrastructure/llm/error_mapper.py` | ACL — infra only, never domain |
 | Provider helpers | `_core/infrastructure/ai/providers.py` | `parse_model_name`, `build_*_provider` |
 | DI container, lazy factories | `{domain}/infrastructure/di/{domain}_container.py` | `_build_*` factories belong here |
-| Bootstrap orchestration | `_apps/{server,worker}/bootstrap.py` | Private `_configure_*`, `_install_*`, `_setup_*` functions |
+| Bootstrap orchestration | `_apps/{server,worker,mcp}/bootstrap.py` | Private `_configure_*`, `_install_*`, `_setup_*` functions |
 | MCP tool declaration | `{domain}/interface/mcp/` | Explicit per tool, result is a `McpToolResult`; call rules live in `_core/infrastructure/mcp/` ([ADR 068](docs/history/068-mcp-server-interface.md)) |
 | Admin service contract | `_core/domain/protocols/admin_service_protocol.py` | `AdminCrudServiceProtocol` |
 | Test DI overrides | `_apps/server/testing.py` | Public `override_database` / `reset_database_override` |
@@ -246,7 +246,7 @@ Logging is always-on (unlike Optional Infrastructure Toggles) and shared across 
 - **Renderer switching** — `LOG_JSON_FORMAT` env var (None → auto: dev/local/quickstart → console, stg/prod → JSON; True/False force override). Controlled by `settings.effective_log_json`.
 - **Sensitive-field logging is prohibited** — `password`, `token`, `access_key`, `secret_key`, `api_key`, and any field that Response `model_dump(exclude={...})` strips must NOT appear in `logger.info(event, password=...)`, `logger.bind(...)`, or `structlog.contextvars.bind_contextvars(...)`. The JSON renderer ships structlog kwargs verbatim to aggregators.
 - **SQLAlchemy echo** — `DATABASE_ECHO=true` is translated to `logging.getLogger("sqlalchemy.engine").setLevel(INFO)` (not a separate handler) to avoid double-emit between stdlib and structlog pipelines. Do not enable in stg/prod unless secret filtering is in place — bound query parameters reach the log stream.
-- **Bootstrap entrypoints** — server: `configure_logging()` → `RequestLogMiddleware` + `CorrelationIdMiddleware` (Starlette adds late-registered middleware as the outermost layer, so CorrelationId is registered last intentionally). Worker: `configure_logging()` → `StructlogContextMiddleware` binds task id / correlation id into contextvars. MCP: same middlewares as the server, plus one `mcp_tool_call` record per call without arguments or results.
+- **Bootstrap entrypoints** — server: `configure_logging()` → `RequestLogMiddleware` + `CorrelationIdMiddleware` (Starlette adds late-registered middleware as the outermost layer, so CorrelationId is registered last intentionally). Worker: `configure_logging()` → `StructlogContextMiddleware` binds task id / correlation id into contextvars. MCP: same middlewares as the server, plus one `mcp_tool_call` record per call; it and `mcp_tool_failed` hold no arguments, results or exception text.
 - **Env vars** — `LOG_LEVEL` (DEBUG/INFO/WARNING/ERROR), `LOG_JSON_FORMAT` (None/True/False).
 
 ## Terminology
