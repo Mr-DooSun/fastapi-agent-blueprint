@@ -1,27 +1,43 @@
 # Adding a WebSocket endpoint
 
-How to add a WebSocket endpoint to a domain of this blueprint, explained with a working
-example: [`examples/streaming_chat/`](../../examples/streaming_chat/), a chat whose
+How to add a WebSocket or SSE endpoint to a domain of this blueprint, explained with a
+working example: [`examples/streaming_chat/`](../../examples/streaming_chat/), a chat whose
 answer arrives in pieces. Its [README](../../examples/streaming_chat/README.md) shows how
 to run it and lists every message and close code.
 
-The server ships without a WebSocket endpoint of its own. The example runs only after you
+The server ships without a streaming endpoint of its own. The example runs only after you
 copy it to `src/`.
 
-Use a WebSocket when both sides send messages over time. For one question and one answer,
-a REST endpoint is simpler and gets logging, error responses and OpenAPI for free.
+## SSE or WebSocket
+
+For an answer that arrives at once, use a normal REST endpoint. For an answer in pieces
+there are two ways, and the example has both:
+
+| | Server-sent events (SSE) | WebSocket |
+|---|---|---|
+| Fits | One request, one answer in pieces | Both sides send messages over time |
+| Login | `Authorization` header, `get_current_user` as on REST | Token in the first message |
+| Body limit, CORS, access log, 401 and 422 | As on REST | Yours to build |
+| Extra library, proxy upgrade | None | [Both](#before-you-deploy) |
+| Server shutdown | Waits until the answer is complete | Closes the connection with 1012 |
+| Documented by | OpenAPI for the request, AsyncAPI for the events | AsyncAPI |
+
+When in doubt, use SSE. [Its own section](#an-answer-over-sse) says what is different from
+REST. The rest of this guide is about WebSockets.
 
 ## Where the code goes
 
 | Layer | File in the example | What it does |
 |---|---|---|
 | Domain | `domain/services/streaming_chat_service.py` | Produces the answer; knows nothing about WebSockets |
-| Domain | `domain/value_objects/connection_limits.py` | The limits of one connection |
+| Domain | `domain/value_objects/` | The limits of one connection and of one SSE answer |
 | Infrastructure | `infrastructure/di/streaming_chat_container.py` | Builds the service, the limits and the login check |
 | Interface | `interface/server/schemas/streaming_chat_schema.py` | One Pydantic model per message |
-| Interface | `interface/server/routers/streaming_chat_router.py` | The route: dependencies, `Origin`, accept |
+| Interface | `interface/server/routers/streaming_chat_router.py` | Both routes: dependencies, `Origin`, accept |
 | Interface | `interface/server/connections/streaming_chat_connection.py` | The conversation, from the first message to the close |
-| Interface | `interface/server/bootstrap/streaming_chat_bootstrap.py` | Wires the container, includes the router |
+| Interface | `interface/server/responses/answer_stream_response.py` | SSE: the answer as events, its time limit and errors |
+| Interface | `interface/server/asyncapi/asyncapi_document.py` | The AsyncAPI document of both endpoints |
+| Interface | `interface/server/bootstrap/streaming_chat_bootstrap.py` | Wires the container, includes the routers |
 
 Nothing new has to be registered. The domain is discovered like any other, and
 `app.include_router` takes WebSocket routes too.
@@ -158,6 +174,46 @@ the token.
 ID is added as on REST. The user ID is there because the example binds it. A connection
 that ends because the server shuts down is recorded with `by="client"` too, with code
 1012, or 1006 while an answer is on its way.
+
+## An answer over SSE
+
+The route takes the question like any `POST` and returns `AnswerStreamResponse`, a
+`StreamingResponse` in `interface/server/responses/answer_stream_response.py`.
+
+- **`fetch` instead of `EventSource`.** The browser's `EventSource` can only send a `GET`
+  without headers, so the token would end up in the URL. It also reconnects after every
+  end of the stream, a complete answer included, and asks the model again.
+- **Errors after the first byte.** The status 200 is sent before the answer exists. An
+  exception can no longer become an error response; it only cuts the stream. The
+  exception handlers still run, and put its text into the log and the alert. So no
+  exception may leave the generator: the example logs the type and sends `answer_failed`.
+  It sends no alert, and the access log shows 200.
+- **Time limit.** `AnswerLimits` limits the answer as a whole, piece by piece. Do not wrap
+  the loop with the `yield` in `asyncio.timeout`: the timeout would hit the code that sends
+  the event. A client that stops reading is not covered; the send timeout of the proxy is.
+- **A client that leaves** ends the generator at once, also in the middle of a piece.
+- **The token is checked once**, before the answer begins.
+- **The access log** gets its record when the stream ends, with the duration of the whole
+  answer.
+- **Shutdown** waits for answers on their way. `--timeout-graceful-shutdown` sets an upper
+  limit.
+- **Proxies** may collect the response before they pass it on. The example sends
+  `X-Accel-Buffering: no`, which nginx respects. If a model can be silent for longer than
+  the read timeout of the proxy, send a comment line (`: ping`) in between.
+- **`status_code=200`** on the route is not decoration. FastAPI reads the default from the
+  response class, and without one `/openapi.json` fails for the whole server.
+
+## Documentation with AsyncAPI
+
+OpenAPI describes neither a WebSocket nor the events of a stream. The example therefore
+has a page at `/asyncapi`, next to `/docs`, once it is copied to `src/`. Its
+[README](../../examples/streaming_chat/README.md#the-asyncapi-page) describes the page.
+
+Nobody writes the document by hand. Schemas come from the Pydantic models, addresses from
+the routes, and
+[`test_asyncapi_document.py`](../../tests/unit/streaming_chat/test_asyncapi_document.py)
+checks the rest: every streaming route and every message model is in the document, real
+messages match it, and it is valid AsyncAPI 3.0.0.
 
 ## Tests
 

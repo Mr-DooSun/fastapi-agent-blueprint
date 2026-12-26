@@ -22,6 +22,7 @@ from starlette.types import Message
 from examples.streaming_chat.domain.services.streaming_chat_service import (
     StreamingChatService,
 )
+from examples.streaming_chat.domain.value_objects.answer_limits import AnswerLimits
 from examples.streaming_chat.domain.value_objects.connection_limits import (
     ConnectionLimits,
 )
@@ -32,6 +33,7 @@ from examples.streaming_chat.interface.server.bootstrap.streaming_chat_bootstrap
     bootstrap_streaming_chat_domain,
 )
 from src.auth.domain.exceptions.auth_exceptions import InvalidTokenException
+from src.auth.interface.server.dependencies.auth_dependencies import get_current_user
 
 TOKEN = "the-access-token"  # noqa: S105
 # A test that waits this long has failed. No passing test waits for it.
@@ -91,6 +93,41 @@ class AsgiClient:
         assert await self.receive() == {"type": "ready"}
 
 
+class AnswerRequestClient:
+    """One SSE request. ``events`` fills while the answer is made."""
+
+    def __init__(self, text: str) -> None:
+        self.to_app: asyncio.Queue[Message] = asyncio.Queue()
+        self.status = 0
+        self.headers: dict[str, str] = {}
+        self.events: list[dict[str, Any]] = []
+        self._first_event = asyncio.Event()
+        self.complete = False
+        self.body = json.dumps({"text": text}).encode()
+        self.to_app.put_nowait({"type": "http.request", "body": self.body})
+
+    async def send_event(self, message: Message) -> None:
+        # A client that reads slowly: the app is suspended here, as on a server.
+        for _ in range(3):
+            await asyncio.sleep(0)
+        if message["type"] == "http.response.start":
+            self.status = message["status"]
+            self.headers = {k.decode(): v.decode() for k, v in message["headers"]}
+            return
+        if chunk := message["body"].decode():
+            assert chunk.startswith("data: ") and chunk.endswith("\n\n"), chunk
+            assert chunk.count("\n") == 2, chunk
+            self.events.append(json.loads(chunk.removeprefix("data: ")))
+            self._first_event.set()
+        self.complete = not message["more_body"]
+
+    async def receive_first_event(self) -> None:
+        await asyncio.wait_for(self._first_event.wait(), _GUARD_SECONDS)
+
+    def leave(self) -> None:
+        self.to_app.put_nowait({"type": "http.disconnect"})
+
+
 @dataclass
 class Example:
     app: FastAPI
@@ -107,6 +144,35 @@ class Example:
         self.container.connection_limits.override(
             providers.Object(ConnectionLimits(**values))
         )
+
+    def set_answer_seconds(self, seconds: float) -> None:
+        self.container.answer_limits.override(
+            providers.Object(AnswerLimits(answer_seconds=seconds))
+        )
+
+    @asynccontextmanager
+    async def request_answer(self, text: str) -> AsyncIterator[AnswerRequestClient]:
+        """Leaving the block waits until the response has ended."""
+        client = AnswerRequestClient(text)
+        scope = {
+            "type": "http",
+            # What uvicorn says. Starlette then watches for a client that leaves.
+            "asgi": {"version": "3.0", "spec_version": "2.3"},
+            "http_version": "1.1",
+            "method": "POST",
+            "path": "/v1/streaming-chat/answers",
+            "raw_path": b"/v1/streaming-chat/answers",
+            "query_string": b"",
+            "headers": [(b"content-type", b"application/json")],
+        }
+        endpoint = asyncio.create_task(
+            self.app(scope, client.to_app.get, client.send_event)
+        )
+        try:
+            yield client
+            await asyncio.wait_for(endpoint, _GUARD_SECONDS)
+        finally:
+            endpoint.cancel()
 
     @asynccontextmanager
     async def handshake(self, origin: str | None = None) -> AsyncIterator[AsgiClient]:
@@ -153,7 +219,10 @@ def example():
     )
     app = FastAPI()
     bootstrap_streaming_chat_domain(app, container)
+    # The real login check of the SSE endpoint is covered on a real server.
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(id=7)
     example = Example(app, container, auth)
     example.set_limits()
+    example.set_answer_seconds(_FAR_AWAY)
     yield example
     container.unwire()

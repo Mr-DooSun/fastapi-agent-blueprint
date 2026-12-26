@@ -4,11 +4,15 @@ from dependency_injector.wiring import Provide, inject
 from fastapi import APIRouter, Depends, WebSocket
 
 from src.auth.application.use_cases.auth_use_case import AuthUseCase
+from src.auth.interface.server.dependencies.auth_dependencies import get_current_user
 
 from ....domain.services.streaming_chat_service import StreamingChatService
+from ....domain.value_objects.answer_limits import AnswerLimits
 from ....domain.value_objects.connection_limits import ConnectionLimits
 from ....infrastructure.di.streaming_chat_container import StreamingChatContainer
 from ..connections.streaming_chat_connection import StreamingChatConnection
+from ..responses.answer_stream_response import AnswerStreamResponse
+from ..schemas.streaming_chat_schema import AnswerRequest
 
 router = APIRouter()
 
@@ -39,3 +43,25 @@ async def streaming_chat(
         return
     await websocket.accept()
     await StreamingChatConnection(websocket, service, auth_use_case, limits).run()
+
+
+@router.post(
+    "/streaming-chat/answers",
+    summary="Answer a question as server-sent events",
+    description="`/asyncapi` describes the events.",
+    response_class=AnswerStreamResponse,
+    # FastAPI reads the default from the response class, which has none. Without it
+    # /openapi.json fails for the whole server.
+    status_code=200,
+    # Before the stream starts, not in the endpoint: a refusal is a normal 401.
+    dependencies=[Depends(get_current_user)],
+)
+@inject
+async def stream_answer(
+    question: AnswerRequest,
+    service: StreamingChatService = Depends(
+        Provide[StreamingChatContainer.streaming_chat_service]
+    ),
+    limits: AnswerLimits = Depends(Provide[StreamingChatContainer.answer_limits]),
+) -> AnswerStreamResponse:
+    return AnswerStreamResponse(service.stream_answer(question.text), limits)

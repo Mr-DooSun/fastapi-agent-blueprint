@@ -67,6 +67,7 @@ _SCRUB_PREFIXES = (
 #
 # A probe with `websocket` holds the messages to exchange, as (send, expect) pairs.
 # `{token}` in them stands for the access token from the probe with `keep_token`.
+# `bearer` sends that token as a header; `expect_text` is the exact body.
 _RUNNER = """
 import json, os, sys, time, traceback
 
@@ -96,12 +97,19 @@ try:
             key = probe.get("expect_key")
             deadline = time.monotonic() + float(probe.get("retry_seconds", 0))
             while True:
-                resp = client.request(method, path, json=probe.get("json"))
+                headers = {"Authorization": "Bearer " + token} if probe.get("bearer") else {}
+                resp = client.request(
+                    method, path, json=probe.get("json"), headers=headers
+                )
                 status_ok = resp.status_code == probe.get("expect_status", 200)
                 data = {}
                 if status_ok and key is not None:
                     data = resp.json().get("data") or {}
                 value_ok = key is None or data.get(key) == probe["expect_value"]
+                if resp.text != probe.get("expect_text", resp.text):
+                    print("TEXT MISMATCH", method, path)
+                    print("got:", resp.text[:800])
+                    sys.exit(1)
                 if status_ok and value_ok:
                     if probe.get("keep_token"):
                         token = resp.json()["data"]["accessToken"]
@@ -255,6 +263,20 @@ CASES = (
                     ),
                 ),
             },
+            {
+                "method": "POST",
+                "path": "/v1/streaming-chat/answers",
+                "bearer": True,
+                "json": {"text": "hello"},
+                "expect_text": (
+                    'data: {"type":"answer_delta","text":"You "}\n\n'
+                    'data: {"type":"answer_delta","text":"asked: "}\n\n'
+                    'data: {"type":"answer_delta","text":"hello "}\n\n'
+                    'data: {"type":"answer_done"}\n\n'
+                ),
+            },
+            {"method": "GET", "path": "/asyncapi"},
+            {"method": "GET", "path": "/asyncapi.json"},
         ),
     ),
     ExampleCase(

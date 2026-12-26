@@ -302,6 +302,7 @@ for the live view.
 - [x] Performance testing — Locust ([#3](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/3))
 - [ ] Serverless deployment ([#6](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/6))
 - [x] WebSocket documentation ([#1](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/1)) — [guide](tutorial/websocket.md) and [example](../examples/streaming_chat/); the server itself ships no WebSocket endpoint
+- [x] AsyncAPI documentation of SSE and WebSocket endpoints ([#233](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/233)) — `/asyncapi` in the same example
 
 ### Completed (recent)
 

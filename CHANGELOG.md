@@ -46,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- SSE and AsyncAPI in the streaming example (#233). `examples/streaming_chat/` also
+  answers over server-sent events (`POST /v1/streaming-chat/answers`) and documents both
+  endpoints at `/asyncapi`. The AsyncAPI 3.0.0 document is generated from the Pydantic
+  models and the routes. The server itself has no new address: the example runs only after
+  you copy it to `src/`, and its page only where `/docs` is served.
 - WebSocket guide and example (#1). `docs/tutorial/websocket.md` explains how to add a
   WebSocket endpoint to a domain, with `examples/streaming_chat/` as the working code. The
   server itself has no new endpoint: the example runs only after you copy it to `src/`.

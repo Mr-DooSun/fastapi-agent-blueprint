@@ -183,6 +183,7 @@ Changelog = "https://github.com/Mr-DooSun/fastapi-agent-blueprint/blob/main/CHAN
 dev = [
     "aiosqlite>=0.21.0",
     "anyio[asyncio]>=4.0.0",
+    "jsonschema>=4.26.0",
     "locust>=2.37.11",
     "pip-audit>=2.10.0",
     "pre-commit>=4.2.0",
