@@ -136,6 +136,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The audit log pages with the same Previous / Next control as the other admin
   lists, shows it also when there is one page, and keeps the Since and Until filters
   together instead of leaving Until alone on a new line (#448).
+- The AI Usage summary names the row for calls without an org `(no org)` and gives
+  its stat cards icons, and on the docs query page the Ask button sits above the
+  answer instead of moving down when it arrives (#448).
 
 ## [0.12.0] - 2026-11-07
 
