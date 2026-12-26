@@ -113,6 +113,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rows are not changed and writes accept only known values. This helps only when you
   roll back to a version that contains this fix; earlier versions still show no rows.
   An unknown value cannot be picked in the Action or Result filter.
+- The admin now loads behind a reverse proxy that strips `/api`: its assets and
+  socket answered `404` there, and typing `/api/admin` lost the prefix on the
+  trailing-slash redirect. That redirect's `Location` is now relative. `root_path`,
+  the API addresses, OpenAPI and the deployment settings are unchanged. See
+  [Behind a reverse proxy](docs/operations/containers.md#behind-a-reverse-proxy).
 
 ## [0.12.0] - 2026-11-07
 

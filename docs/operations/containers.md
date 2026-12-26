@@ -129,6 +129,21 @@ uv run python tools/migrate_legacy_revision_ids.py --env local --dry-run
 uv run python tools/migrate_legacy_revision_ids.py --env local
 ```
 
+## Behind a reverse proxy
+
+The app serves under `root_path="/api"`. A proxy in front of it can do either of
+these, for the API, the docs pages and the admin alike:
+
+| Proxy forwards `/api/x` as | Notes |
+|---|---|
+| `/api/x` (unchanged) | |
+| `/x` (strips `/api`) | Forward the WebSocket upgrade for the admin. |
+
+Do not also start uvicorn with `--root-path /api` (or `UVICORN_ROOT_PATH`).
+Uvicorn then adds the prefix to every request, so a request that already carries
+`/api`, or one that reaches the container directly, no longer resolves. A public
+prefix other than `/api` is not supported.
+
 ## Before a real deployment
 
 The defaults in `docker-compose.yml` are a runnable reference, not a production
