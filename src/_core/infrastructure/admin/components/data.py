@@ -133,6 +133,15 @@ def _with_link_style(columns: list[dict], linked_fields: Collection[str]) -> lis
     ]
 
 
+# AG Grid reports a key on a focused cell but does nothing with Enter, so a grid
+# that opens something on click could only be used with a mouse (#480). Clicking
+# the cell keeps one path for both. Built in the browser (the ":" option key):
+# NiceGUI does not send the DOM key event to Python.
+_ENTER_CLICKS_CELL = (
+    "p => { if (p.event.key === 'Enter' && !p.event.repeat) p.event.target.click() }"
+)
+
+
 def data_grid(
     column_defs: list[dict],
     row_data: list[dict],
@@ -187,6 +196,7 @@ def data_grid(
       not a link and behaves like the rest of the row.
     - ``on_cell_click`` / ``on_row_click``: raw handlers (sync or async) for the
       cellClicked / rowClicked events (e.g. opening a detail dialog).
+    - Keyboard: with any of the above, Enter on a focused cell clicks it.
 
     Handlers receive ``e.args`` limited to ``_CLICK_EVENT_ARGS`` (``data``,
     ``rowIndex``, ``rowId``, ``colId``, ``value``, ``selected``) — see the note
@@ -202,6 +212,8 @@ def data_grid(
         "rowHeight": AdminMetrics.GRID_ROW_HEIGHT,
         "defaultColDef": col_def,
     }
+    if row_click_to or link_columns or on_cell_click or on_row_click:
+        options[":onCellKeyDown"] = _ENTER_CLICKS_CELL
     if selection is not None:
         options["rowSelection"] = (
             {"mode": "singleRow"} if selection == "single" else selection
