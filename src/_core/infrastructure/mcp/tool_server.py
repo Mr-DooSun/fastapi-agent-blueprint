@@ -15,6 +15,7 @@ import time
 import traceback
 from collections.abc import Callable, Coroutine
 from typing import Any
+from uuid import uuid4
 
 import anyio
 import structlog
@@ -64,8 +65,24 @@ class McpToolServer(MCPServer):
         arguments: dict[str, Any],
         context: Context[Any, Any] | None = None,
     ) -> CallToolResult | InputRequiredResult:
-        started = time.perf_counter()
         user_id = self._current_user_id()
+        # For what a tool writes by itself: guardrail records name the user, and the
+        # AI usage ledger stores the request ID. stdio has no request, so each call
+        # gets an ID of its own.
+        request_id = structlog.contextvars.get_contextvars().get("request_id")
+        with structlog.contextvars.bound_contextvars(
+            user_id=user_id, request_id=request_id or uuid4().hex
+        ):
+            return await self._call_tool(name, arguments, context, user_id)
+
+    async def _call_tool(
+        self,
+        name: str,
+        arguments: dict[str, Any],
+        context: Context[Any, Any] | None,
+        user_id: str | None,
+    ) -> CallToolResult | InputRequiredResult:
+        started = time.perf_counter()
         outcome = "cancelled"
         try:
             if user_id is None:
@@ -124,17 +141,26 @@ async def _cancelled_only_once[T](call: Coroutine[Any, Any, T]) -> T:
     The SDK cancels through anyio, which cancels every further ``await`` too. A
     tool could then not close its database session, and the pool would drop the
     connection. A task of its own gets the cancellation once.
+
+    The wait has no time limit: a tool that ignores its cancellation holds the
+    request, and the shutdown of the process, until it returns.
     """
     task = asyncio.create_task(call)
+    # Also when a second cancellation ends the wait: asyncio logs the text of an
+    # exception that nobody has looked at.
+    task.add_done_callback(_mark_exception_as_seen)
     try:
         return await asyncio.shield(task)
     except asyncio.CancelledError:
         task.cancel()
         with anyio.CancelScope(shield=True):
             await asyncio.wait([task])
-        if not task.cancelled():
-            task.exception()  # seen; asyncio would log its text otherwise
         raise
+
+
+def _mark_exception_as_seen(task: asyncio.Task[Any]) -> None:
+    if not task.cancelled():
+        task.exception()
 
 
 def _expected_error(cause: BaseException) -> BaseCustomException | None:

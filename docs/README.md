@@ -38,6 +38,7 @@ Quick index for the `docs/` folder.
 | [operations/observability-otel.md](operations/observability-otel.md) | OpenTelemetry — Jaeger / Tempo / Phoenix setup |
 | [operations/observability-langfuse.md](operations/observability-langfuse.md) | Langfuse opt-in for LLM prompt tracing |
 | [operations/prompt-management.md](operations/prompt-management.md) | Editing agent personas on `/admin/prompts` — grant, save, activate, rollback, revert, ledger verification, failure behaviour |
+| [operations/mcp-server.md](operations/mcp-server.md) | MCP server for AI clients — start, connect over HTTP or stdio, production settings, logs, troubleshooting |
 | [operations/performance-locust.md](operations/performance-locust.md) | Locust performance-test harness — `make perf-test`, scenarios, reading output |
 
 ## Architecture decisions

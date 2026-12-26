@@ -24,7 +24,7 @@ AI Agent Backend Platform built on FastAPI with DDD modular layered architecture
 - Server: `src/_apps/server/` — FastAPI (uvicorn)
 - Worker: `src/_apps/worker/` — Taskiq (broker abstraction: SQS/RabbitMQ/InMemory)
 - Admin: `src/_apps/admin/` — NiceGUI (mounted on server via ui.run_with) — **mounted only when the `admin` extra is installed**; otherwise the server boots normally and emits only an `admin_mount_skipped` structured log line (#104). UI follows the admin design system (token theme + `components/` builders, #193).
-- MCP: `src/_apps/mcp/` — MCP tools over Streamable HTTP; separate process, needs the `mcp` extra and `MCP_ENABLED=true` (#18, ADR 068)
+- MCP: `src/_apps/mcp/` — MCP tools over Streamable HTTP, or over stdio in dev; separate process, needs the `mcp` extra and `MCP_ENABLED=true` (#18, ADR 068)
 - Scheduler: `src/_apps/worker/scheduler.py` — Taskiq `TaskiqScheduler` (`make scheduler` → `run_scheduler_local.py`). A **separate runtime process**, not an app package of its own: it imports `worker.app` so `bootstrap_app` runs (middlewares + domain wiring) on the scheduler too, then enqueues tasks carrying a `schedule=[{"cron": ...}]` label. Today that is `audit_cleanup_task` (`0 3 * * *`), whose job is an **irreversible `DELETE`** bounded only by `AUDIT_LOG_RETENTION_DAYS`. The same `@broker.task` is also reachable from external cron / a k8s `CronJob` / a one-off REPL call, so the scheduler is optional rather than the only trigger
 - AWS infrastructure (ObjectStorage/DynamoDB/S3Vectors) requires the `aws` extra. If the relevant env vars are unset, the lazy import never fires, so boot succeeds without the extra (#104 Part 2)
 

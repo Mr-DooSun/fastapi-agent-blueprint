@@ -28,9 +28,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ones are still written, and all of them are listed again once you return to this
   version. This applies to versions without the fix listed under Fixed below; a
   later rollback to a version that has it shows such entries as unknown instead.
+- **Check a deployment that sets `ENV` in upper or mixed case** (#492), such as `PROD` or
+  `Stg`. It moves to the production settings: SQL logging off, no bound values in
+  database errors, a pool of 10 + 20 instead of 5 + 10 connections per process, the
+  PostgreSQL time limits and, for `prod`, longer HTTP client timeouts. Values set in
+  `DATABASE_ECHO`, `DATABASE_POOL_SIZE` and `DATABASE_MAX_OVERFLOW` are kept. Check the
+  connection limit of the database, and look for a `demoadmin` account, which the demo
+  admin script could create there. Code that compares `settings.env` with an upper-case
+  name must use the lower-case one.
 
 ### Added
 
+- MCP server for AI clients (#18, ADR 068). A separate, optional process that offers
+  `docs_list_documents`, `docs_get_document` and `classify_text` as read-only tools. It
+  is off by default and needs the `mcp` extra and `MCP_ENABLED=true`. Over HTTP
+  (`make mcp`, port 8002, path `/mcp`) every request needs a customer access token and
+  has the same access as on the REST API; stg/prod must also name the accepted hosts
+  in `MCP_ALLOWED_HOSTS`. Over stdio it acts as the user in `MCP_STDIO_USER_ID` and does
+  not start in stg/prod. A domain exposes a tool only by declaring it. Guide:
+  `docs/operations/mcp-server.md`.
 - Call tree of one request in the admin (#457, ADR 067).
   `/admin/ai_usage/request/{request_id}`, behind the existing `ai_usage` permission,
   lists the agent calls of a request below the call that started them, with status,
@@ -146,6 +162,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   by earlier versions may therefore contain stored values. At `LOG_LEVEL=DEBUG` the
   SQLite driver logged them as well; it no longer does. The echo default of each
   environment is unchanged.
+- With database echo off, the message of a failed query no longer contains bound values
+  (#487). It keeps the error type and the statement, plus the SQLSTATE and the
+  constraint, table and column names on PostgreSQL, the error number on MySQL and the
+  error name on SQLite. Code that reads the text of `exc.orig` must use the error code
+  instead. Values written directly into SQL text are still visible.
+- A cancelled agent call is now recorded in the usage ledger as `error` with the code
+  `CANCELLED`, with its token usage if the answer had already arrived (#489). Before, it
+  left no row. The Failures and Failure rate cards on the admin dashboard therefore
+  include cancelled calls.
+- With `ENV=stg` or `ENV=prod` the app could not connect to PostgreSQL or MySQL,
+  because the connection options contained names the async drivers do not accept
+  (#491). It connects now, so on PostgreSQL the limits meant for these environments
+  apply for the first time: 30 seconds per statement and 5 minutes idle inside a
+  transaction. MySQL has no such statement limit.
+- `ENV` means the same whatever its letter case (#492). With `ENV=PROD` or `ENV=Stg`
+  the app passed the production checks but used the local database settings, with SQL
+  logging on. The migrations refused to run. The demo admin script, which must refuse
+  stg and prod, ran and created its admin there; it refuses now.
 
 ## [0.12.0] - 2026-11-07
 

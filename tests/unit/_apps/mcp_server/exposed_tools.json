@@ -1,5 +1,60 @@
 [
   {
+    "description": "Classify a text, with a confidence from 0 to 1 and a short reasoning. Pass `categories` to choose between them. Each call uses the backend's own LLM, which may cost money.",
+    "input": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 50,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "text": {
+          "maxLength": 50000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "name": "classify_text",
+    "output": {
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number"
+        },
+        "reasoning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "category",
+        "confidence",
+        "reasoning"
+      ],
+      "title": "ClassifyTextResult",
+      "type": "object"
+    }
+  },
+  {
     "description": "List the stored documents, newest first, without their content. Read one with docs_get_document.",
     "input": {
       "additionalProperties": false,

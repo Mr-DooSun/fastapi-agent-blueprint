@@ -55,6 +55,8 @@ make scheduler
 # in _env/local.env: MCP_ENABLED=true plus the JWT_SECRET_KEY the API server uses.
 # Serves http://127.0.0.1:8002/mcp to callers with a customer access token.
 make mcp
+# Over stdio an AI client starts it: `run_mcp_local.py --env local --stdio`, plus
+# MCP_STDIO_USER_ID. Dev only. Guide: docs/operations/mcp-server.md
 
 # Direct invocation (reference only)
 uvicorn src._apps.server.app:app --reload --host 127.0.0.1 --port 8001

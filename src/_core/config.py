@@ -537,6 +537,10 @@ class Settings(BaseSettings):
     mcp_allowed_origins: list[str] = Field(
         default=[], validation_alias="MCP_ALLOWED_ORIGINS"
     )
+    # The user that `--stdio` acts as. Only for dev environments.
+    mcp_stdio_user_id: int | None = Field(
+        default=None, ge=1, validation_alias="MCP_STDIO_USER_ID"
+    )
 
     # ----------------------------------------------------------------
     # Logging (structlog)

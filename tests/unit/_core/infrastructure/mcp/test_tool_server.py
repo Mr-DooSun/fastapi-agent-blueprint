@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import gc
 import json
 import logging
 from typing import Annotated, Any
@@ -10,13 +12,14 @@ import pytest
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine
 from sqlalchemy import text as sql
+from structlog.contextvars import bound_contextvars, get_contextvars
 from structlog.processors import format_exc_info
 from structlog.testing import capture_logs
 
 pytest.importorskip("mcp")
 
 from mcp import Client
-from mcp.types import TextContent
+from mcp.types import CallToolResult, TextContent
 
 from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.mcp.tool_registry import (
@@ -40,6 +43,11 @@ class _Nested(McpToolResult):
     many: list[_Echo]
 
 
+class _Identity(McpToolResult):
+    user_id: str
+    request_id: str
+
+
 class _PlainModel(BaseModel):
     password: str
 
@@ -57,6 +65,10 @@ def _registry() -> McpToolRegistry:
     @registry.tool(name="echo", description="Echo")
     async def echo(text: Annotated[str, Field(max_length=5)]) -> _Echo:
         return _Echo(text=text)
+
+    @registry.tool(name="identity", description="What a tool finds bound")
+    async def identity() -> _Identity:
+        return _Identity.model_validate(get_contextvars())
 
     @registry.tool(name="missing", description="Expected 4xx")
     async def missing() -> _Echo:
@@ -84,6 +96,12 @@ def _registry() -> McpToolRegistry:
     async def nested() -> _Nested:
         more = _EchoAndMore(text="hi", password="hunter2")
         return _Nested(one=more, many=[more])
+
+    @registry.tool(name="dict", description="Returns a dict with more fields")
+    async def as_dict() -> _Nested:
+        more = {"text": "hi", "password": "hunter2"}
+        result: Any = {"one": more, "many": [more], "password": "hunter2"}
+        return result
 
     @registry.tool(name="query_crash", description="A query fails")
     async def query_crash(value: str) -> _Echo:
@@ -160,11 +178,13 @@ class TestCalls:
         assert logs[-1]["tool"] is None
         assert "no-such-tool" not in str(logs)
 
-    @pytest.mark.parametrize("name", ["subclass", "nested"])
-    async def test_a_field_only_a_subclass_has_does_not_leave(self, name: str):
+    @pytest.mark.parametrize("name", ["subclass", "nested", "dict"])
+    async def test_an_undeclared_field_does_not_leave(self, name: str):
         async with Client(_server()) as client:
             result = await client.call_tool(name, {})
         assert not result.is_error
+        assert result.structured_content is not None
+        # The whole result: the text block is a second copy of the fields.
         sent = result.model_dump_json()
         assert "hi" in sent
         assert "password" not in sent
@@ -174,6 +194,30 @@ class TestCalls:
         is_error, text, logs = await _call("echo", {"text": "hi"}, user_id=None)
         assert (is_error, text) == (True, "Authentication required")
         assert logs[-1]["outcome"] == "refused"
+
+
+class TestIdentity:
+    """Guardrail records and the usage ledger read these from the context."""
+
+    async def test_a_call_without_a_request_gets_an_id_of_its_own(self):
+        server = _server()
+        first = await _identity(server)
+        second = await _identity(server)
+        assert first["user_id"] == second["user_id"] == "7"
+        assert first["request_id"] and second["request_id"]
+        assert first["request_id"] != second["request_id"]
+        assert get_contextvars() == {}
+
+    async def test_the_id_of_the_request_is_kept(self):
+        with bound_contextvars(request_id="from-http"):
+            assert (await _identity(_server()))["request_id"] == "from-http"
+
+
+async def _identity(server: McpToolServer) -> dict[str, Any]:
+    result = await server.call_tool("identity", {})
+    assert isinstance(result, CallToolResult)
+    assert result.structured_content is not None
+    return result.structured_content
 
 
 class TestFailures:
@@ -233,6 +277,40 @@ class TestFailures:
         is_error, text, _ = await _call("huge")
         assert is_error
         assert text == "The result of huge is too large. Ask for less at once."
+
+
+async def test_a_second_cancellation_does_not_log_the_text_of_the_error(
+    caplog: pytest.LogCaptureFixture,
+):
+    started, cancelled, clean = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    registry = McpToolRegistry()
+
+    @registry.tool(name="slow", description="Fails while it cleans up")
+    async def slow() -> _Echo:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            cancelled.set()
+            await clean.wait()
+            raise RuntimeError("secret-value")
+
+    server = McpToolServer(
+        name="test", version="0", registry=registry, current_user_id=lambda: "7"
+    )
+    call = asyncio.create_task(server.call_tool("slow", {}))
+    await started.wait()
+    call.cancel()
+    await cancelled.wait()
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    del call
+    clean.set()
+    for _ in range(5):
+        await asyncio.sleep(0)
+    gc.collect()  # asyncio reports an unseen exception when the task is freed
+    assert "secret-value" not in caplog.text
 
 
 class TestDeclaration:

@@ -118,9 +118,9 @@ make demo-rag   # 문서 업로드, 검색, 출처를 포함한 답변
 
 <a id="인터페이스"></a>
 
-HTTP·워커·관리자 인터페이스는 구현돼 있습니다. MCP 서버 인터페이스는
-[예정 기능](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18)이며
-현재 실행 가능한 백엔드에는 포함되지 않습니다.
+HTTP·워커·관리자·MCP 인터페이스가 구현돼 있습니다.
+[MCP 서버](operations/mcp-server.md)는 AI 클라이언트가 문서를 읽고 텍스트를
+분류하게 해 주는 별도 프로세스이며, 기본으로 꺼져 있습니다.
 
 <a id="ai-네이티브-개발"></a>
 
@@ -215,7 +215,6 @@ Repository가 담당합니다. 상세 읽기·쓰기 흐름과 저장소별 구�
 
 ## 로드맵
 
-- [MCP 서버 인터페이스](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18).
 - [pgvector 백엔드](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/11).
 
 [전체 로드맵](reference.md#roadmap)과

@@ -127,9 +127,9 @@ the [RAG walkthrough](docs/canonical-demo.md) shows the flow.
 
 <a id="interfaces"></a>
 
-HTTP, worker, and admin interfaces are implemented. The MCP server interface
-is [planned](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18), not
-part of the runnable backend today.
+HTTP, worker, admin, and MCP interfaces are implemented. The
+[MCP server](docs/operations/mcp-server.md) is an optional process, off by default,
+that lets AI clients read documents and classify text.
 
 ## AI collaboration harness
 
@@ -223,7 +223,6 @@ variants are in the [architecture guide](docs/ai/shared/architecture-diagrams.md
 
 ## Roadmap
 
-- [MCP server interface](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18).
 - [pgvector backend](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/11).
 
 See the [full roadmap](docs/reference.md#roadmap) and
