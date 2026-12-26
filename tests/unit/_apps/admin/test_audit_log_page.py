@@ -155,15 +155,18 @@ class _Screen:
         return labels, rows
 
 
-async def _open_screen(monkeypatch, repository: _Recorder) -> tuple[_Screen, list]:
-    """Returns the screen and the list that collects its notifications."""
-
+def _serve(monkeypatch, repository: _Recorder) -> None:
     async def session(**_kwargs):
         return SimpleNamespace(user_id=1, username="ops")
 
     monkeypatch.setattr(audit_log, "require_auth", session)
     monkeypatch.setattr(audit_log, "admin_layout", lambda *a, **k: None)
     monkeypatch.setattr(audit_log, "get_audit_repository", lambda: repository)
+
+
+async def _open_screen(monkeypatch, repository: _Recorder) -> tuple[_Screen, list]:
+    """Returns the screen and the list that collects its notifications."""
+    _serve(monkeypatch, repository)
     notices: list = []
     monkeypatch.setattr(ui, "notify", lambda message, **_: notices.append(message))
     with Client(Page("/_audit_log_screen_test")) as client:
@@ -261,3 +264,47 @@ async def test_the_page_stays_usable_when_the_first_load_fails(monkeypatch):
     await screen.press("Apply")
 
     assert screen.shown() == (["Total: 150", "1 / 3"], ["None:1"])
+
+
+async def test_a_cancelled_load_draws_nothing_and_frees_the_page(monkeypatch):
+    repository = _Recorder()
+    screen, _ = await _open_screen(monkeypatch, repository)
+
+    repository.gate.clear()
+    await screen.click("Next")
+    drawn = set(screen.client.elements)
+    cancelled = screen.running.pop()
+    cancelled.cancel()
+    await asyncio.gather(cancelled, return_exceptions=True)
+
+    assert set(screen.client.elements) == drawn
+
+    repository.gate.set()
+    repository.loads.clear()
+    await screen.press("Apply")
+
+    assert repository.loads == [(None, 1)]
+    assert screen.shown() == (["Total: 150", "1 / 3"], ["None:1"])
+
+
+async def test_a_first_load_cut_off_by_the_page_timeout_draws_nothing(monkeypatch):
+    # NiceGUI cancels a page that is not built in time and deletes its client;
+    # anything drawn after that is logged as an error.
+    repository = _Recorder()
+    repository.gate.clear()
+    _serve(monkeypatch, repository)
+    client = Client(Page("/_audit_log_timeout_test"))
+
+    async def open_page() -> None:
+        with client:
+            await audit_log.audit_log_page()
+
+    opening = asyncio.create_task(open_page())
+    while not repository.loads:
+        await asyncio.sleep(0)
+    drawn = set(client.elements)
+    opening.cancel()
+    await asyncio.gather(opening, return_exceptions=True)
+
+    assert set(client.elements) == drawn
+    client.delete()

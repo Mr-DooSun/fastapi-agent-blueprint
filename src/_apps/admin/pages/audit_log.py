@@ -126,7 +126,9 @@ async def audit_log_page() -> None:
                 _render_grid(rows, _show_detail)
         finally:
             loading = False
-            _draw_pagination()
+        # Not reached when the load is cancelled: NiceGUI cancels a page that is
+        # not built in time and deletes its client, so nothing may be drawn then.
+        _draw_pagination()
 
     def _draw_pagination() -> None:
         pagination_container.clear()
