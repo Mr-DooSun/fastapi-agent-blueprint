@@ -77,8 +77,10 @@ async def test_a_date_field_is_wide_enough_for_a_timestamp(monkeypatch, label):
     elements = await _open(monkeypatch, 0)
     [field] = [e for e in elements if e.props.get("label") == label]
 
-    # 20rem holds 2026-12-31T23:59:59.999999+09:00; CI has no browser to measure.
-    assert {"w-80", "max-w-full"} <= set(field.classes)
+    # 20rem holds 2026-12-31T23:59:59.999999+09:00. The cap is on the viewport
+    # because both rows around the field size to their content, so a percentage of
+    # them caps nothing. CI has no browser to measure either.
+    assert {"w-80", "max-w-[calc(100vw-2rem)]"} <= set(field.classes)
 
 
 class _Recorder:
