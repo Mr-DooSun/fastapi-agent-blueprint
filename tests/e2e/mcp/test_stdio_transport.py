@@ -30,7 +30,11 @@ _ARGUMENTS = ["-m", "src._apps.mcp", "--stdio"]
 
 @pytest_asyncio.fixture
 async def environment(tmp_path: Path) -> AsyncIterator[dict[str, str]]:
-    """Settings of a server process with a database file of its own."""
+    """Settings of a server process with a database file of its own.
+
+    Start it in ``tmp_path``: in the repository root it would read a developer's
+    ``.env``, and with that call a real LLM.
+    """
     path = tmp_path / "mcp.db"
     database = Database(
         database_engine="sqlite",
@@ -52,6 +56,7 @@ async def environment(tmp_path: Path) -> AsyncIterator[dict[str, str]]:
         user_id = user.id
     await database.dispose()
     yield {
+        "PYTHONPATH": str(_REPO_ROOT),
         "ENV": "quickstart",
         "DATABASE_ENGINE": "sqlite",
         "DATABASE_NAME": str(path),
@@ -76,7 +81,7 @@ async def test_a_client_lists_and_calls_the_tools(
     environment, tmp_path: Path, mode: Literal["auto", "legacy"], protocol: str
 ):
     server = StdioServerParameters(
-        command=sys.executable, args=_ARGUMENTS, env=environment, cwd=_REPO_ROOT
+        command=sys.executable, args=_ARGUMENTS, env=environment, cwd=tmp_path
     )
     with (tmp_path / "stderr.log").open("w+") as errors:
         async with asyncio.timeout(60):
@@ -99,12 +104,15 @@ async def test_a_client_lists_and_calls_the_tools(
     assert written.count("mcp_tool_call") == 2
 
 
-async def test_stdout_carries_the_protocol_only_and_the_process_ends(environment):
+async def test_stdout_carries_the_protocol_only_and_the_process_ends(
+    environment, tmp_path: Path
+):
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         *_ARGUMENTS,
-        env=os.environ | environment,
-        cwd=_REPO_ROOT,
+        # Not the whole environment: it can name an LLM as well.
+        env={"PATH": os.environ["PATH"]} | environment,
+        cwd=tmp_path,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
