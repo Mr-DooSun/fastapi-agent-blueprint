@@ -30,8 +30,9 @@ _CANCELLED_ERROR_CODE = "CANCELLED"
 # How long a cancelled call may hold its caller while its row is written. The
 # write goes on in the background after that.
 _MAX_WAIT_AFTER_CANCEL_SECONDS = 2.0
-# The event loop keeps only a weak reference to a task.
-_running_records: set[asyncio.Task[None]] = set()
+# How long it may go on there. Without a limit, a ledger that does not answer
+# would keep one task and its whole agent result for every cancelled call.
+_MAX_BACKGROUND_WRITE_SECONDS = 30.0
 
 
 class _CallFrame:
@@ -189,7 +190,9 @@ async def track_agent_usage(
 
     A cancelled call is recorded as ``error`` with the code ``CANCELLED``, with
     the token usage if ``set_result`` was already called, and the cancellation
-    then continues. A stream that its consumer closes early writes no row.
+    then continues. The caller can be held for up to 2 seconds per nesting level
+    while the row is written. A stream that its consumer closes early writes no
+    row.
     """
 
     parent = _open_frame()
@@ -215,7 +218,7 @@ async def track_agent_usage(
         record = _start_record(
             capture, status="error", error_code=_CANCELLED_ERROR_CODE
         )
-        await _wait_after_cancel(record, capture)
+        await _wait_after_cancel(record, capture, outcome="agent_cancelled")
         raise
     except Exception as exc:
         try:
@@ -266,16 +269,13 @@ def _start_record(
 ) -> asyncio.Task[None]:
     """Write the row in a task of its own, out of reach of the caller's
     cancellation."""
-    record = asyncio.create_task(
+    return asyncio.create_task(
         capture.record(
             status=status,
             error_code=error_code,
             guardrail_triggered=guardrail_triggered,
         )
     )
-    _running_records.add(record)
-    record.add_done_callback(_running_records.discard)
-    return record
 
 
 async def _record(
@@ -299,16 +299,18 @@ async def _record(
     try:
         await asyncio.shield(record)
     except asyncio.CancelledError:
-        await _wait_after_cancel(record, capture)
+        outcome = "agent_success" if status == "ok" else "agent_error"
+        await _wait_after_cancel(record, capture, outcome=outcome)
         raise
 
 
 async def _wait_after_cancel(
-    record: asyncio.Task[None], capture: AgentUsageCapture
+    record: asyncio.Task[None], capture: AgentUsageCapture, *, outcome: str
 ) -> None:
     """Give the row a moment to be written before the cancellation goes on.
 
-    Being cancelled again ends the wait at once, but not the write.
+    Being cancelled again ends the wait at once, but not the write. A write that
+    outlives the wait has a time limit of its own.
     """
 
     def log_failure(done: asyncio.Task[None]) -> None:
@@ -318,12 +320,21 @@ async def _wait_after_cancel(
                 "agent_usage_record_failed",
                 call_id=capture.call_id,
                 agent_name=capture.agent_name,
-                status="agent_cancelled",
+                status=outcome,
                 exc_info=error,
             )
 
     record.add_done_callback(log_failure)
-    await asyncio.wait({record}, timeout=_MAX_WAIT_AFTER_CANCEL_SECONDS)
+    try:
+        await asyncio.wait({record}, timeout=_MAX_WAIT_AFTER_CANCEL_SECONDS)
+    finally:
+        if not record.done():
+            # The timer also keeps the task alive: nothing else refers to it now,
+            # and the event loop itself holds tasks only weakly.
+            limit = asyncio.get_running_loop().call_later(
+                _MAX_BACKGROUND_WRITE_SECONDS, record.cancel
+            )
+            record.add_done_callback(lambda _: limit.cancel())
 
 
 async def _record_usage(

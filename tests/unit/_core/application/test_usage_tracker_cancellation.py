@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import time
+import weakref
 from types import SimpleNamespace
 
 import anyio
@@ -61,9 +63,14 @@ async def _start(recorder: _Recorder, *, answered: bool = False) -> asyncio.Task
     return call
 
 
+def _other_tasks() -> set[asyncio.Task]:
+    return {task for task in asyncio.all_tasks() if task is not asyncio.current_task()}
+
+
 async def _background_records_end() -> None:
-    while usage_tracker._running_records:
-        await asyncio.sleep(0.005)
+    if others := _other_tasks():
+        await asyncio.wait(others, timeout=5)
+    assert _other_tasks() == set()
 
 
 async def test_cancelled_call_is_recorded_once_and_stays_cancelled() -> None:
@@ -193,6 +200,86 @@ async def test_cancelled_while_the_error_row_is_written_keeps_that_row() -> None
         await call
 
     assert recorder.rows == [("call", "error", "ValueError")]
+
+
+async def test_writes_that_never_end_are_given_up_and_logged_once(monkeypatch) -> None:
+    monkeypatch.setattr(usage_tracker, "_MAX_WAIT_AFTER_CANCEL_SECONDS", 0.01)
+    monkeypatch.setattr(usage_tracker, "_MAX_BACKGROUND_WRITE_SECONDS", 0.05)
+    recorder = _Recorder(seconds=3600)
+    calls = [await _start(recorder) for _ in range(20)]
+
+    with capture_logs() as logs:
+        for call in calls:
+            call.cancel()
+        await asyncio.wait(calls)
+        assert len(_other_tasks()) == 20  # still being written, in the background
+        await _background_records_end()
+        await asyncio.sleep(0)  # the callbacks of the last task
+
+    assert all(call.cancelled() for call in calls)
+    assert recorder.rows == []
+    assert [(log["event"], log["status"]) for log in logs] == [
+        ("agent_usage_record_failed", "agent_cancelled")
+    ] * 20
+
+
+async def test_background_write_keeps_its_task_alive(monkeypatch) -> None:
+    """The event loop refers to tasks only weakly, so a write that waits for
+    something nobody else holds could be collected halfway."""
+    monkeypatch.setattr(usage_tracker, "_MAX_WAIT_AFTER_CANCEL_SECONDS", 0.01)
+    rows: list[str | None] = []
+    answers: list[weakref.ref[asyncio.Future[None]]] = []
+
+    async def record_when_answered(record: AgentUsageRecord) -> AgentUsageRecord:
+        answer = asyncio.get_running_loop().create_future()
+        answers.append(weakref.ref(answer))
+        await answer
+        rows.append(record.error_code)
+        return record
+
+    async def cancelled_call() -> None:
+        async with track_agent_usage(
+            call_id="call",
+            agent_name="agent",
+            model="gpt-test",
+            recorder=record_when_answered,
+        ):
+            raise asyncio.CancelledError
+
+    await asyncio.wait({asyncio.create_task(cancelled_call())})
+    gc.collect()
+
+    answer = answers[0]()
+    assert answer is not None
+    answer.set_result(None)
+    await _background_records_end()
+    assert rows == ["CANCELLED"]
+
+
+@pytest.mark.parametrize(
+    ("agent_error", "logged_status"),
+    [(None, "agent_success"), (ValueError("agent failed"), "agent_error")],
+)
+async def test_log_names_the_row_that_was_lost(
+    agent_error: Exception | None, logged_status: str
+) -> None:
+    recorder = _Recorder(seconds=0.05, error=RuntimeError("ledger down"))
+
+    async def ended_call() -> None:
+        async with _track(recorder):
+            if agent_error is not None:
+                raise agent_error
+
+    call = asyncio.create_task(ended_call())
+    with capture_logs() as logs:
+        await asyncio.wait_for(recorder.started.wait(), 5)
+        call.cancel()
+        await asyncio.wait({call})
+
+    assert call.cancelled()
+    assert [(log["event"], log["status"]) for log in logs] == [
+        ("agent_usage_record_failed", logged_status)
+    ]
 
 
 async def test_nested_cancelled_calls_keep_their_parent_link() -> None:
