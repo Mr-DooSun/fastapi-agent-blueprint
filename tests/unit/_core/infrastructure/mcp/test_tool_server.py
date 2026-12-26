@@ -209,6 +209,8 @@ class TestFailures:
         outcome: str,
     ):
         caplog.set_level(logging.DEBUG)
+        # Echo off. An earlier test may have left this logger at INFO.
+        caplog.set_level(logging.WARNING, logger="sqlalchemy.engine")
         _, text, logs = await _call(name, {"value": "secret-value"})
 
         written = str(logs) + caplog.text  # ours, and what the SDK writes
