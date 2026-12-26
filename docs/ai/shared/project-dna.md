@@ -62,7 +62,7 @@ Apply these criteria in code generation, design and review:
 
 ## §1. Layer Directory Structure
 
-Reference domain: [src/user/](../../../src/user). Use [scaffolding-layers.md](../../../docs/ai/shared/scaffolding-layers.md) for the ordered file list. Domain owns DTOs/protocols/services; infrastructure owns models/repositories/DI; interfaces own server schemas/routers, admin configs/pages, and worker payloads/tasks. Add application UseCases only for orchestration complexity.
+Reference domain: [src/user/](../../../src/user). Use [scaffolding-layers.md](../../ai/shared/scaffolding-layers.md) for the ordered file list. Domain owns DTOs/protocols/services; infrastructure owns models/repositories/DI; interfaces own server schemas/routers, admin configs/pages, and worker payloads/tasks. Add application UseCases only for orchestration complexity.
 
 ### DynamoDB Domain Variant
 
@@ -214,7 +214,7 @@ The installed formatting/security hooks and versions live in [pre-commit config]
 
 ### Pre-commit (Manual Stage)
 
-No manual-stage type checker remains. pyright is the sole type-check authority; mypy was retired in #375. Historical rationale is preserved in the [original snapshot](../../../docs/history/archive/harness-context/project-dna.md).
+No manual-stage type checker remains. pyright is the sole type-check authority; mypy was retired in #375. Historical rationale is preserved in the [original snapshot](../../history/archive/harness-context/project-dna.md).
 
 ### CI Type Check and Dependency Audit (#333)
 
@@ -260,23 +260,24 @@ Live registration: [Claude settings](../../../.claude/settings.json); implementa
 | dependency-injector | Active | DeclarativeContainer, @inject + Provide |
 | Object Storage (aioboto3) | Active | S3/MinIO; optional `aws` extra. |
 | AWS DynamoDB (aioboto3) | Active | Optional `aws` extra; BaseDynamoRepository. |
-| NiceGUI (BaseAdminPage) | Active | Optional `admin` extra; token-less admin-identity session and per-page gates (§11 / §17). |
+| NiceGUI (BaseAdminPage) | Active | `admin` extra; token-less admin-identity session and per-page gates (§11 / §17). |
 | alembic (migrations) | Active | DB migrations |
 | Password hashing (bcrypt) | Active | hash_password(), verify_password() in src._core.common.security |
-| AWS S3 Vectors (aioboto3) | Active | Optional `aws` extra; BaseS3VectorStore. |
+| AWS S3 Vectors (aioboto3) | Active | `aws` extra; BaseS3VectorStore. |
 | Embedding (PydanticAI) | Active | PydanticAIEmbeddingAdapter, BaseEmbeddingProtocol, auto-dimension, multi-provider |
 | LLM (PydanticAI Agent) | Active | build_llm_model(), LLMConfig, Agent structured output |
-| OpenTelemetry tracing | Active | Optional `otel` extra; server/worker instrumentation. See [OTEL runbook](../../../docs/operations/observability-otel.md). |
-| Langfuse observability recipe | Active | Opt-in OTLP recipe. See [Langfuse runbook](../../../docs/operations/observability-langfuse.md). |
-| Prompt provider / store | Active | `DbPromptProvider` (Singleton, not optional) serves the active stored persona, else the code persona; boundary tail stays in code, last; usage rows name prompt and version ([ADR 066](../../history/066-prompt-provider-contract.md), [runbook](../../../docs/operations/prompt-management.md)). |
+| OpenTelemetry tracing | Active | `otel` extra; server/worker instrumentation. [Runbook](../../operations/observability-otel.md). |
+| Langfuse observability recipe | Active | Opt-in OTLP recipe. [Runbook](../../operations/observability-langfuse.md). |
+| Prompt provider / store | Active | `DbPromptProvider` (Singleton, not optional) serves the active stored persona, else the code persona; boundary tail stays in code, last; usage rows name prompt and version ([ADR 066](../../history/066-prompt-provider-contract.md), [runbook](../../operations/prompt-management.md)). |
 | Text chunking (semantic-text-splitter) | Active | chunk_text(), chunk_text_by_tokens() in src._core.common.text_utils |
-| Structured Logging (structlog) | Active | Server/worker pipeline and sensitive-field prohibition: [AGENTS.md](../../../AGENTS.md#structured-logging). |
+| Structured Logging (structlog) | Active | Pipeline and sensitive-field prohibition: [AGENTS.md](../../../AGENTS.md#structured-logging). |
 | JWT/Authentication | Active | HS256 access/refresh rotation, hashed persistence, Bearer-protected user routes (§15 / §17). |
 | File Upload (UploadFile) | Not implemented | |
-| RBAC/Permissions | Active | Admin-identity realm and per-page permissions (§17); `/v1/user` is admin-realm gated. Other non-user `/v1/*` route-level RBAC is not implemented. |
+| RBAC/Permissions | Active | Admin-identity realm and per-page permissions (§17); `/v1/user` is admin-realm gated. Other `/v1/*` route-level RBAC is not implemented. |
 | Rate Limiting (slowapi) | Not implemented | |
 | WebSocket | Not implemented | |
-| Error Notification (Slack/Discord webhooks) | Active | [Toggle / dispatch authority](../../../AGENTS.md#optional-infrastructure-toggles); [operator runbook](../../../docs/operations/error-notifications.md). Developer invariants below. |
+| MCP server | Active | `mcp` extra; tools in `interface/mcp/` ([ADR 068](../../history/068-mcp-server-interface.md)). |
+| Error Notification (Slack/Discord webhooks) | Active | [Toggle / dispatch authority](../../../AGENTS.md#optional-infrastructure-toggles); [operator runbook](../../operations/error-notifications.md). Developer invariants below. |
 
 **Notification developer invariants (one home):**
 - `install_task_middleware` registers the notifier after the same retry middleware instance; Taskiq calls `on_error` in reverse, so notification sees retry state before `_retries` is incremented.
@@ -288,7 +289,7 @@ Guards: [middleware order](../../../tests/unit/_apps/worker/test_task_bootstrap_
 
 ## §9. Router Pattern
 
-Copy the live [user router](../../../src/user/interface/server/routers/user_router.py): `@router.verb` outside `@inject`, a `Depends(Provide[...])` service, Request passed directly as `entity=item`, and an explicit `SuccessResponse[Response]` conversion. Sensitive fields must be excluded from response dumps. [Scaffolding layers](../../../docs/ai/shared/scaffolding-layers.md) owns creation order.
+Copy the live [user router](../../../src/user/interface/server/routers/user_router.py): `@router.verb` outside `@inject`, a `Depends(Provide[...])` service, Request passed directly as `entity=item`, and an explicit `SuccessResponse[Response]` conversion. Sensitive fields must be excluded from response dumps. [Scaffolding layers](../../ai/shared/scaffolding-layers.md) owns creation order.
 
 ## §10. Exception Pattern
 
