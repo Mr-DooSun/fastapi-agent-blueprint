@@ -153,9 +153,11 @@ async def test_context_is_restored_when_a_nested_call_is_cancelled() -> None:
         async with _track("after-cancel", recorder):
             pass
 
-    # A cancelled call writes no ledger row (unchanged behaviour); only the
-    # context matters here.
-    assert recorder.parents == {"root": None, "after-cancel": "root"}
+    assert recorder.parents == {
+        "root": None,
+        "cancelled": "root",
+        "after-cancel": "root",
+    }
 
 
 async def test_closing_in_another_task_neither_raises_nor_leaks() -> None:

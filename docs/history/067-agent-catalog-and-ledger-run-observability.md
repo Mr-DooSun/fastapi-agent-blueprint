@@ -148,8 +148,9 @@ The owner approved #453 for execution and confirmed every open default as propos
     agent-level structure.
   - Span-level detail inside one LLM call still needs OTEL and a backend.
 - **Limits of the parent link (#454).** A row is written when its call ends, so a
-  child is stored before its parent, and a parent that is cancelled or whose ledger
-  write fails is never stored. `parent_call_id` is therefore not a foreign key, and a
+  child is stored before its parent, and a parent whose ledger write fails, or whose
+  stream is closed early, is never stored. (A cancelled call is stored, as `error`
+  with the code `CANCELLED`.) `parent_call_id` is therefore not a foreign key, and a
   reader must show a call whose parent row is missing instead of dropping it. The link
   is in-process: it does not cross a message broker. Rows older than migration 0012
   stay `NULL`.
