@@ -48,11 +48,17 @@ back, producing an opaque 500.
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import cast
 
 import pytest
-from sqlalchemy import update
+import pytest_asyncio
+from pydantic import BaseModel
+from sqlalchemy import String, update
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from src._core.domain.value_objects.query_filter import QueryFilter
+from src._core.infrastructure.persistence.rdb.base_repository import BaseRepository
+from src._core.infrastructure.persistence.rdb.database import Base
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
 from src.user.domain.dtos.user_dto import UserDTO
 from src.user.infrastructure.database.models.user_model import UserModel
@@ -465,3 +471,83 @@ class TestDateGroupedCountAcrossEngines:
 
         assert exc.value.status_code == 400
         assert exc.value.error_code == "DB_TIME_FIELD_UNUSABLE"
+
+
+class _ProbeBase(DeclarativeBase):
+    """Its own metadata: the probe table stays out of the application's schema."""
+
+
+class _ProbeRow(_ProbeBase):
+    __tablename__ = "search_term_probe"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(20))
+
+
+class _Probe(BaseModel):
+    id: int
+    name: str
+
+
+class _ProbeRepository(BaseRepository[_Probe]):
+    def __init__(self, database) -> None:
+        super().__init__(
+            database, model=cast("type[Base]", _ProbeRow), return_entity=_Probe
+        )
+
+
+@pytest_asyncio.fixture
+async def probe(test_db):
+    """A repository over a table that holds only this test's rows.
+
+    ``test_db`` lasts the whole session, so rows in a shared table would leak
+    into what ``%`` or ``_`` is expected to find.
+    """
+    async with test_db.async_engine.begin() as conn:
+        await conn.run_sync(_ProbeBase.metadata.create_all)
+    repository = _ProbeRepository(test_db)
+    names = ["100%", "100x", "a_b", "axb", "c\\d", "cd", "e/f", "ef", "MiXed"]
+    await repository.insert_datas(
+        [_Probe(id=i, name=n) for i, n in enumerate(names, 1)]
+    )
+    yield repository
+    async with test_db.async_engine.begin() as conn:
+        await conn.run_sync(_ProbeBase.metadata.drop_all)
+
+
+class TestSearchTermIsPlainText:
+    """A search term is what a person typed, not a LIKE pattern (#480).
+
+    ``%`` and ``_`` were wildcards on every engine. A backslash was plain text on
+    SQLite and an escape character on PostgreSQL and MySQL, where ``c\\d``
+    matched ``cd`` and not itself. ``/`` is here because it is the escape
+    character the query uses.
+    """
+
+    @pytest.mark.parametrize(
+        ("term", "found"),
+        [
+            ("%", ["100%"]),
+            ("0%", ["100%"]),
+            ("_", ["a_b"]),
+            ("a_b", ["a_b"]),
+            ("\\", ["c\\d"]),
+            ("c\\d", ["c\\d"]),
+            ("/", ["e/f"]),
+            ("e/f", ["e/f"]),
+            ("/%", []),
+            # Still a substring match that ignores case.
+            ("10", ["100%", "100x"]),
+            ("mix", ["MiXed"]),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_matches_only_the_typed_characters(self, probe, term, found) -> None:
+        rows, total = await probe.select_datas_with_count(
+            page=1,
+            page_size=20,
+            query_filter=QueryFilter(search_query=term, search_fields=["name"]),
+        )
+
+        assert sorted(row.name for row in rows) == sorted(found)
+        assert total == len(found)

@@ -15,6 +15,7 @@ from src._core.domain.value_objects.daily_count import DailyCount
 from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.persistence.rdb.database import Base, Database
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
+from src._core.infrastructure.persistence.rdb.search import contains_ignore_case
 
 if TYPE_CHECKING:
     from src._core.domain.value_objects.query_filter import QueryFilter
@@ -420,7 +421,7 @@ class BaseRepository(Generic[ReturnDTO], ABC):
             if not isinstance(column.type, String):
                 unusable.append(field_name)
                 continue
-            conditions.append(column.ilike(f"%{term}%"))
+            conditions.append(contains_ignore_case(column, term))
         if not conditions:
             raise DatabaseException(
                 status_code=400,

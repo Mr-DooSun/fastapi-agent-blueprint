@@ -14,6 +14,7 @@ from src._core.infrastructure.admin.audit import (
     AdminAction,
     AdminAuditLogRepository,
     AuditLogDTO,
+    AuditLogFilter,
     AuditResult,
 )
 from src._core.infrastructure.admin.audit.models.audit_log_model import AdminAuditLog
@@ -50,3 +51,39 @@ async def test_repository_insert_and_table_registered(test_db):
     assert inserted.action == AdminAction.LOGIN.value
     assert inserted.result == AuditResult.SUCCESS.value
     assert inserted.id is not None  # SQLite autoincrement worked
+
+
+@pytest.mark.parametrize(
+    ("term", "found"),
+    [
+        ("%", ["100%"]),
+        ("_", ["a_b"]),
+        ("\\", ["c\\d"]),
+        ("c\\d", ["c\\d"]),
+        ("/", ["e/f"]),
+        # Still a substring match that ignores case.
+        ("A_", ["a_b"]),
+        ("10", ["100%", "100x"]),
+    ],
+)
+@pytest.mark.asyncio
+async def test_username_filter_is_plain_text(test_db, term, found):
+    repo = AdminAuditLogRepository(test_db)
+    # ``test_db`` lasts the whole session: a domain per case keeps the rows apart.
+    domain = f"literal-{term}"
+    for name in ["100%", "100x", "a_b", "axb", "c\\d", "cd", "e/f", "ef"]:
+        await repo.insert(
+            AuditLogDTO(
+                admin_username=name,
+                action=AdminAction.LOGIN,
+                domain=domain,
+                result=AuditResult.SUCCESS,
+            )
+        )
+
+    rows, total = await repo.list_filtered(
+        AuditLogFilter(username_like=term, domains=(domain,))
+    )
+
+    assert sorted(row.admin_username for row in rows) == sorted(found)
+    assert total == len(found)
