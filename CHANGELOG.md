@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ones are still written, and all of them are listed again once you return to this
   version. This applies to versions without the fix listed under Fixed below; a
   later rollback to a version that has it shows such entries as unknown instead.
+- **Check a deployment that sets `ENV` in upper or mixed case** (#492), such as `PROD` or
+  `Stg`. It moves to the production settings: SQL logging off, no bound values in
+  database errors, a pool of 10 + 20 instead of 5 + 10 connections per process, the
+  PostgreSQL time limits and, for `prod`, longer HTTP client timeouts. Check the
+  connection limit of the database, and look for a `demoadmin` account, which the demo
+  admin script could create there. Code that compares `settings.env` with an upper-case
+  name must use the lower-case one.
 
 ### Added
 
@@ -167,6 +174,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (#491). It connects now, so on PostgreSQL the limits meant for these environments
   apply for the first time: 30 seconds per statement and 5 minutes idle inside a
   transaction. MySQL has no such statement limit.
+- `ENV` means the same whatever its letter case (#492). With `ENV=PROD` or `ENV=Stg`
+  the app passed the production checks but used the local database settings, with SQL
+  logging on; the migrations refused to run, and the demo admin script did not.
 
 ## [0.12.0] - 2026-11-07
 
