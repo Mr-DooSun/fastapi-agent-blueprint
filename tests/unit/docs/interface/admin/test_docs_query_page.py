@@ -28,6 +28,7 @@ async def test_ask_comes_before_the_answer(monkeypatch):
     ask = next(e for e in elements if isinstance(e, ui.button) and e.text == "Ask")
     answer = next(e for e in elements if isinstance(e, ui.card))
     top_k = next(e for e in elements if isinstance(e, ui.number))
+    assert ask.parent_slot is not None
     order = list(ask.parent_slot.children)
 
     assert order.index(top_k) < order.index(ask) < order.index(answer)
