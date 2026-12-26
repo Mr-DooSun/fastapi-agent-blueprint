@@ -302,8 +302,9 @@ class TestEnforcementStopsOnceTheAppHasCommittedAResponse:
     is FastAPI parsing a body before auth can reject it. Once the app has produced
     a response it has already got what it needed from the body, so the threat is
     past by definition. And no shipped route can reach this path — there is no
-    `StreamingResponse`, `FileResponse` or `request.stream()` anywhere in `src/` or
-    `examples/`, verified by grep.
+    `StreamingResponse`, `FileResponse` or `request.stream()` anywhere in `src/`,
+    verified by grep, and the one `StreamingResponse` in `examples/` starts after
+    FastAPI has read the whole body.
 
     The trade, stated rather than hidden: a streaming proxy endpoint would be
     unbounded after it commits. That endpoint does not exist here, and an ingress

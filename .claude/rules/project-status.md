@@ -1,6 +1,6 @@
 # Project Status
 
-> Last synced: 2026-12-27 via #1
+> Last synced: 2026-12-27 via #233
 
 ## Current Version Context
 - Latest release: v0.12.0 (2026-11-07)
@@ -10,7 +10,7 @@
   `examples/url_shortener/` (CRUD `link` domain + Taskiq cleanup worker sharing one `LinkService`, #239), `examples/simple_chatbot/` (first real-LLM example — stateless PydanticAI Agent, `StubChatbot` fallback, #249),
   `examples/chatbot_with_memory/` (multi-turn session memory replayed via PydanticAI `message_history`, `StubChatbotMemory` fallback, #255), `examples/chatbot_with_guardrails/` (shared runtime guardrails around a
   PydanticAI Agent — prompt-injection input block, #256), `examples/web_search_chatbot/` (real web search via PydanticAI `duckduckgo_search_tool()` + keyless `StubChatbot` fallback; new `pydantic-ai-duckduckgo` extra; DI
-  selector keys off `settings.llm_model_name` alone, #259), `examples/streaming_chat/` (WebSocket: a stub answer in pieces, customer token in the first message, connection limits, #1) — see [`examples/README.md`](../../examples/README.md)
+  selector keys off `settings.llm_model_name` alone, #259), `examples/streaming_chat/` (a stub answer in pieces over a WebSocket and over SSE, customer token, limits, AsyncAPI page at `/asyncapi`, #1/#233) — see [`examples/README.md`](../../examples/README.md)
 - Infrastructure: RDB (PostgreSQL/MySQL/SQLite), DynamoDB, Storage (S3/MinIO), S3 Vectors, InMemory Vectors (quickstart; selected by `VECTOR_STORE_TYPE`, boot-validated since #328 — its filter support is a strict subset
   of the S3 syntax and raises rather than ignoring the rest), Embedding (PydanticAI + StubEmbedder fallback), LLM (PydanticAI Agent + TestModel stub fallback via `build_stub_llm_model`), RagPipeline (+ StubAnswerAgent),
   Broker (SQS/RabbitMQ/InMemory), Structured logging (structlog + asgi-correlation-id), JWT auth (HS256 v1), Error Notification (Slack/Discord webhook alerts from the HTTP exception handlers and Taskiq worker task
@@ -43,6 +43,7 @@ Narrative belongs in
 | Request call tree `/admin/ai_usage/request/{request_id}`, linked from AI Usage and `/admin/agents` | #457 (ADR 067) | Existing `ai_usage` permission; orphaned calls stay visible; latest 500 calls |
 | MCP server: docs tools + `classify_text`, over HTTP and (dev only) stdio | #18 (ADR 068) | `mcp` extra, `MCP_ENABLED=true`; separate process on port 8002; guide in `docs/operations/mcp-server.md` |
 | WebSocket guide + `examples/streaming_chat/` | #1 | No endpoint in the shipped server; runs after the copy to `src/`; deployments need the `websockets` package; guide in `docs/tutorial/websocket.md` |
+| SSE endpoint + AsyncAPI page in `examples/streaming_chat/` | #233 | No address in the shipped server; `/asyncapi` only where `/docs` is; document generated from models and routes |
 
 ## Architecture Violation Status
 - Domain → Infrastructure import: CLEAN

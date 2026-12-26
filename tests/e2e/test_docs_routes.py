@@ -7,6 +7,7 @@ outside dev — both surfaces other tooling depends on.
 """
 
 import re
+from pathlib import Path
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -129,3 +130,22 @@ async def test_docs_ui_routes_serve_html(path: str):
         response = await client.get(path)
     assert response.status_code == 200, f"{path} did not return 200"
     assert "text/html" in response.headers["content-type"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(
+    Path("src/streaming_chat").exists(), reason="the example was copied to src/"
+)
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/asyncapi"),
+        ("GET", "/asyncapi.json"),
+        ("POST", "/v1/streaming-chat/answers"),
+    ],
+)
+async def test_the_shipped_server_has_no_streaming_address(method: str, path: str):
+    # They belong to examples/streaming_chat/ (#233).
+    async with _client() as client:
+        response = await client.request(method, path)
+    assert response.status_code == 404

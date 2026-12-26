@@ -59,8 +59,9 @@ runs. A claim of "every request is bounded" would be false, so:
   parsed before auth can reject it — is already past once the app has produced a
   response, and because no shipped route can reach it: there is no
   ``StreamingResponse``, ``FileResponse`` or ``request.stream()`` anywhere in
-  ``src/`` or ``examples/``. The trade is that a streaming proxy endpoint would be
-  unbounded after it commits; an ingress limit covers that.
+  ``src/``, and the ``StreamingResponse`` in ``examples/streaming_chat/`` starts
+  after FastAPI has read the whole body. The trade is that a streaming proxy
+  endpoint would be unbounded after it commits; an ingress limit covers that.
 
   Three earlier versions tried to *act* here instead — drop the app's frames
   (response never terminates), forward them (no termination guarantee), synthesize
@@ -208,7 +209,8 @@ class BodySizeLimitMiddleware:
                 # Content-Length". Four of this module's six review findings came
                 # from that subtree, and no shipped route can even reach it: there
                 # is no `StreamingResponse`, `FileResponse` or `request.stream()`
-                # anywhere in `src/` or `examples/`.
+                # anywhere in `src/`, and the one `StreamingResponse` in `examples/`
+                # starts after the body has been read.
                 state.enforcement_stopped = True
                 _logger.warning(
                     "request_body_too_large_after_response_started",

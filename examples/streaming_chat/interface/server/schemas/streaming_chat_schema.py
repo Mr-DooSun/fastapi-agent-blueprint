@@ -1,4 +1,7 @@
-"""Every message of the connection. ``type`` tells them apart."""
+"""Every message of both endpoints. ``type`` tells them apart.
+
+The AsyncAPI document is built from the unions at the end of this file.
+"""
 
 from typing import Literal
 
@@ -18,6 +21,12 @@ class QuestionMessage(BaseRequest):
     text: str = Field(min_length=1, max_length=2000)
 
 
+class AnswerRequest(BaseRequest):
+    """The body of the SSE request. It has no ``type``: there is only one."""
+
+    text: str = Field(min_length=1, max_length=2000)
+
+
 class ReadyMessage(BaseResponse):
     type: Literal["ready"] = "ready"
 
@@ -31,6 +40,13 @@ class AnswerDoneMessage(BaseResponse):
     type: Literal["answer_done"] = "answer_done"
 
 
+class AnswerFailedMessage(BaseResponse):
+    """The last SSE event of an answer that broke off. The status is 200 all the same."""
+
+    type: Literal["answer_failed"] = "answer_failed"
+    code: Literal["ANSWER_TIMEOUT", "INTERNAL_ERROR"]
+
+
 class ErrorMessage(BaseResponse):
     """A mistake the client can correct. The connection stays open."""
 
@@ -38,4 +54,6 @@ class ErrorMessage(BaseResponse):
     code: Literal["INVALID_MESSAGE"]
 
 
+ClientMessage = AuthMessage | QuestionMessage
 ServerMessage = ReadyMessage | AnswerDeltaMessage | AnswerDoneMessage | ErrorMessage
+AnswerEvent = AnswerDeltaMessage | AnswerDoneMessage | AnswerFailedMessage

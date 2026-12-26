@@ -146,7 +146,7 @@ Populated incrementally as contributors land the good-first-issues:
 | `chatbot_with_guardrails/` | Runtime LLM guardrails around a PydanticAI Agent | LLM-calling | ✅ [#256](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/256) |
 | `chatbot_with_memory/` | Multi-turn chatbot with session memory and history replay | LLM-calling | ✅ [#255](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/255) |
 | `web_search_chatbot/` | Agentic web-search tool use (DuckDuckGo, keyless) | LLM-calling | ✅ [#287](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/287) |
-| `streaming_chat/` | WebSocket: an answer in pieces, login in the first message, connection limits ([guide](../docs/tutorial/websocket.md)) | Stub answer, customer login | ✅ [#500](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/500) |
+| `streaming_chat/` | An answer in pieces over a WebSocket and over SSE, login, limits, AsyncAPI page ([guide](../docs/tutorial/websocket.md)) | Stub answer, customer login | ✅ [#500](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/500) |
 
 Finished examples move from 🟡 to ✅ with a link to the PR that landed
 them. If an example you want is not on the list, open a
