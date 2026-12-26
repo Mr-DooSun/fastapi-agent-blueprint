@@ -13,11 +13,12 @@ _ENV_PROFILES: dict[str, dict[str, Any]] = {
 }
 
 # ---------------------------------------------------------------------------
-# Engine-specific connect_args for production-like environments (stg, prod)
+# Engine-specific connect_args for production-like environments (stg, prod).
+# Only the async engine gets them, so they must be names asyncpg and aiomysql
+# accept: an unknown one fails every connection.
 # ---------------------------------------------------------------------------
 _PG_STRICT_CONNECT_ARGS: dict[str, Any] = {
     "timeout": 10,
-    "connect_timeout": 10,
     "command_timeout": 30,
     "server_settings": {
         "statement_timeout": "30000",
@@ -26,10 +27,9 @@ _PG_STRICT_CONNECT_ARGS: dict[str, Any] = {
     },
 }
 
+# aiomysql has no read or write timeout.
 _MYSQL_STRICT_CONNECT_ARGS: dict[str, Any] = {
     "connect_timeout": 10,
-    "read_timeout": 30,
-    "write_timeout": 30,
 }
 
 
