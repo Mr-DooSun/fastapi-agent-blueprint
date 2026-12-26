@@ -384,13 +384,15 @@ class BaseAdminPage:
     def build_row_data(self, dtos: list, masked_fields: set[str]) -> list[dict]:
         """Build row data from DTOs. Override to customize row transformation.
 
-        A field that is both ``masked`` and ``hidden`` is shown nowhere, so it is
-        left out of what goes to the browser.
+        A row goes to the browser, so it holds only the fields of the visible
+        columns and ``id``, by which a row click opens the detail page. A
+        formatter or handler that reads another field needs an override that
+        adds it.
         """
-        unsent = {col.field_name for col in self.columns if col.hidden and col.masked}
+        sent = {col.field_name for col in self.get_visible_columns()} | {"id"}
         rows = []
         for dto in dtos:
-            row = dto.model_dump(exclude=unsent)
+            row = dto.model_dump(include=sent)
             for key, value in row.items():
                 if key in masked_fields:
                     row[key] = "****" if value else ""
