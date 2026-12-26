@@ -36,6 +36,7 @@ from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import (
     handle_uncaught_admin_exception,
 )
+from src._core.infrastructure.admin.proxy_prefix import AdminProxyPrefixMiddleware
 from src._core.infrastructure.admin.theme import install_admin_theme_css
 from src._core.infrastructure.discovery import discover_domains
 from src.admin_identity.domain.dtos.admin_identity_dto import BootstrapAdminDTO
@@ -150,6 +151,8 @@ def bootstrap_admin(fastapi_app: FastAPI) -> None:
         storage_secret=settings.admin_storage_secret,
         dark=settings.admin_dark_mode_default,
     )
+    # Inside the NiceGUI app, after run_with: a proxy may strip root_path (#448).
+    app.add_middleware(AdminProxyPrefixMiddleware)
 
 
 def _configure_agents_page(page_configs: list[BaseAdminPage], admin_container) -> None:
