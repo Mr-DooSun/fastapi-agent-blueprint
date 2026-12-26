@@ -72,6 +72,7 @@ python run_server_local.py --env local
 | `aws` | `boto3`, `aioboto3`, `types-aioboto3`, `types-aiobotocore-*` | Object storage (S3/MinIO), DynamoDB, S3 Vectors. Drop for non-AWS deployments — the 4 AWS-backed client modules still import, CoreContainer Selectors resolve to `None` when the matching `*_TYPE` / `*_ACCESS_KEY` env vars are unset |
 | `sqs` | `taskiq-aws` | `BROKER_TYPE=sqs` broker backend |
 | `rabbitmq` | `taskiq-aio-pika` | `BROKER_TYPE=rabbitmq` broker backend |
+| `mcp` | `mcp` (official MCP Python SDK) | The MCP server process (`python -m src._apps.mcp`, off by default). Server and worker do not use it |
 | `pydantic-ai` | `pydantic-ai-slim` + `tiktoken` | `EMBEDDING_PROVIDER` / `LLM_PROVIDER` and any agent-based domain |
 | `pydantic-ai-anthropic` | Anthropic provider for PydanticAI | `LLM_PROVIDER=anthropic` |
 | `pydantic-ai-google` | Google provider for PydanticAI | `EMBEDDING_PROVIDER=google` / `LLM_PROVIDER=google` |

@@ -11,6 +11,7 @@
 | Alembic | 1.15.2 | 1.17.2 |
 | Taskiq | 0.12.1 | 0.12.1 |
 | NiceGUI (`admin` extra) | 3.5.0 | 3.9.0 |
+| MCP Python SDK (`mcp` extra) | 2.4 | 2.4.1 |
 | structlog | 25.0.0 | 25.5.0 |
 | dependency-injector | 4.46.0 | 4.48.3 |
 | pydantic-settings | 2.10.1 | 2.12.0 |

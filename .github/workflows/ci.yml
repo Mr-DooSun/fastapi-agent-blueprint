@@ -93,7 +93,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: uv sync --locked --group dev --extra admin --extra aws
+        run: uv sync --locked --group dev --extra admin --extra aws --extra mcp
 
       - name: Run tests
         env:
@@ -187,7 +187,7 @@ jobs:
       # tiktoken) — noise that hides real findings and cannot be fixed in code.
       # Measured on a CI-equivalent install: 89 errors before, 69 after.
       - name: Install dependencies
-        run: uv sync --locked --group dev --extra admin --extra aws --extra sqs --extra rabbitmq --extra pydantic-ai --extra pydantic-ai-anthropic --extra otel
+        run: uv sync --locked --group dev --extra admin --extra aws --extra sqs --extra rabbitmq --extra pydantic-ai --extra pydantic-ai-anthropic --extra otel --extra mcp
 
       # Scope comes from [tool.pyright] in pyproject.toml, and since #381 it is
       # all of src/ at 0 errors — it started as an allow-list of clean packages

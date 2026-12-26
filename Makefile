@@ -1,4 +1,4 @@
-.PHONY: help setup worktree-setup quickstart demo demo-rag dev worker langfuse-env observability-langfuse observability-langfuse-down test lint format check check-core check-full check-minimal smoke-examples perf-test clean diagrams demo-gif
+.PHONY: help setup worktree-setup quickstart demo demo-rag dev worker mcp langfuse-env observability-langfuse observability-langfuse-down test lint format check check-core check-full check-minimal smoke-examples perf-test clean diagrams demo-gif
 
 LANGFUSE_ENV_FILE := _env/langfuse.env
 MINIMAL_UV_ENV := /tmp/fastapi-agent-blueprint-minimal-venv
@@ -99,6 +99,11 @@ worker:
 ## @broker.task schedule labels. Skip in deployments that prefer external cron.
 scheduler:
 	uv run python run_scheduler_local.py --env local
+
+## Start the MCP server locally (needs the `mcp` extra, MCP_ENABLED=true and
+## JWT_SECRET_KEY in _env/local.env)
+mcp:
+	uv run python run_mcp_local.py --env local
 
 ## Create local Langfuse env file with random secrets
 langfuse-env: $(LANGFUSE_ENV_FILE)

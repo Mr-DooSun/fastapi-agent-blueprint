@@ -35,6 +35,7 @@ from fastapi.testclient import TestClient
 
 from src._core.config import settings
 
+_has_mcp = importlib.util.find_spec("mcp") is not None
 _has_nicegui = importlib.util.find_spec("nicegui") is not None
 # Consider otel "installed" only when both SDK and the gRPC exporter are present;
 # the opentelemetry-api namespace alone (pulled transitively by pydantic-ai-slim)
@@ -225,3 +226,14 @@ class TestMinimalInstall:
             f"stdout={result.stdout!r} stderr={result.stderr!r}"
         )
         assert "CLEAN" in result.stdout
+
+    @pytest.mark.skipif(_has_mcp, reason="mcp extra installed locally")
+    def test_the_mcp_process_names_the_missing_extra(
+        self, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Runs for real only in the CI minimal-install job (#18)."""
+        from src._apps.mcp.__main__ import main
+
+        monkeypatch.setattr(settings, "mcp_enabled", True)
+        with pytest.raises(SystemExit, match="uv sync --extra mcp"):
+            main()
