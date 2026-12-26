@@ -115,6 +115,21 @@ Check router files and configuration files:
   - Detection condition: Check **project-dna.md section 8** "RBAC/Permissions" status -> [SKIP] if "not implemented"
   - Verify role check dependency usage in router
 
+### MCP Tool Server (#18, ADR 068)
+- [ ] [When applicable][HIGH] Every HTTP request to the MCP server is authenticated as a customer
+  - Detection condition: `src/_apps/mcp/` exists -> audit; otherwise [SKIP]
+  - Check: `build_http_app` passes a `token_verifier` that goes through `AuthUseCase.get_current_user`; refresh and admin-realm tokens get 401
+- [ ] [When applicable][HIGH] `Host` and `Origin` stay restricted
+  - Grep: `TransportSecuritySettings\(` -> `allowed_hosts` falls back to loopback, never to a wildcard; `Settings` rejects `*` and requires `MCP_ALLOWED_HOSTS` in stg/prod
+- [ ] [When applicable][HIGH] A tool exposes only what it declares
+  - Check: tools are registered through `McpToolRegistry.tool` under `interface/mcp/` and return a `McpToolResult` whose fields a client may see; `exposed_tools.json` matches and its diff was reviewed
+  - Check: data written by users is described as data, not instructions, in the tool description
+- [ ] [When applicable][MEDIUM] Input and output are bounded
+  - Check: each parameter has a bound (`Field(le=...)`, `max_length`); `MAX_REQUEST_BYTES` and `MAX_RESULT_BYTES` are in force; a long value can still be read to its end in parts
+- [ ] [When applicable][HIGH] MCP log records hold no arguments, results, tokens or exception text
+  - Grep: `exc_info|logger\.exception\(` under `src/_apps/mcp/`, `src/_core/infrastructure/mcp/`, `src/*/interface/mcp/` -> expect zero hits
+  - Reason: a database error quotes its SQL and bound values, which are the tool's arguments
+
 ## 3. Data Protection
 
 Check DTO, Response, and log files:

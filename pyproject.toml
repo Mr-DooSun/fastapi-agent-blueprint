@@ -83,6 +83,9 @@ pydantic-ai = ["pydantic-ai-slim[openai]>=1.99.0,<2", "tiktoken>=0.7.0"]
 pydantic-ai-anthropic = ["pydantic-ai-slim[anthropic]>=1.99.0,<2"]
 pydantic-ai-google = ["pydantic-ai-slim[google]>=1.99.0,<2"]
 pydantic-ai-duckduckgo = ["pydantic-ai-slim[duckduckgo]>=1.99.0,<2"]
+# MCP server process (#18, ADR 068). The official SDK, not the separate `fastmcp`
+# package: that one needs Starlette 1.x and would move FastAPI for every install.
+mcp = ["mcp>=2.4,<3"]
 otel = [
     "opentelemetry-api>=1.40.0",
     "opentelemetry-sdk>=1.40.0",
@@ -151,6 +154,7 @@ include = [
     "run_server_local.py",
     "run_worker_local.py",
     "run_scheduler_local.py",
+    "run_mcp_local.py",
 ]
 exclude = ["**/node_modules", "**/__pycache__", "**/.venv"]
 # The hooks reach the shared governor package by inserting `.agents/shared` on

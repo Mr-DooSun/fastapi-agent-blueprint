@@ -523,6 +523,22 @@ class Settings(BaseSettings):
     )
 
     # ----------------------------------------------------------------
+    # MCP server (#18, ADR 068) — separate process, needs the `mcp` extra
+    # ----------------------------------------------------------------
+    mcp_enabled: bool = Field(default=False, validation_alias="MCP_ENABLED")
+    mcp_host: str = Field(default="127.0.0.1", validation_alias="MCP_HOST")
+    mcp_port: int = Field(default=8002, ge=1, le=65535, validation_alias="MCP_PORT")
+    # Accepted Host headers. Unset means loopback only; an entry ending in ":*"
+    # matches any port. A wildcard host is rejected in every environment.
+    mcp_allowed_hosts: list[str] = Field(
+        default=[], validation_alias="MCP_ALLOWED_HOSTS"
+    )
+    # Accepted Origin headers. Clients other than browsers send none.
+    mcp_allowed_origins: list[str] = Field(
+        default=[], validation_alias="MCP_ALLOWED_ORIGINS"
+    )
+
+    # ----------------------------------------------------------------
     # Logging (structlog)
     # ----------------------------------------------------------------
     log_level: str = Field(
@@ -968,6 +984,26 @@ class Settings(BaseSettings):
                 f"'{self.env}' (wildcard origin with allow_credentials=True is "
                 "unsafe). Set an explicit origin allowlist."
             )
+
+        if "*" in self.mcp_allowed_hosts or "*" in self.mcp_allowed_origins:
+            errors.append(
+                "[MCP] MCP_ALLOWED_HOSTS / MCP_ALLOWED_ORIGINS must not contain "
+                "'*'. List each host and origin"
+            )
+
+        if self.mcp_enabled:
+            if env in STRICT_ENVS and not self.mcp_allowed_hosts:
+                errors.append(
+                    f"[MCP] MCP_ENABLED=true requires MCP_ALLOWED_HOSTS in "
+                    f"'{self.env}' environment"
+                )
+            # The MCP process checks tokens that the API server signed. With an
+            # auto-generated secret the two differ and every token is refused.
+            if "jwt_secret_key" not in self.model_fields_set:
+                errors.append(
+                    "[MCP] MCP_ENABLED=true requires JWT_SECRET_KEY to be set, to "
+                    "the value the API server uses"
+                )
 
         if errors:
             bullet_list = "\n  - ".join(errors)

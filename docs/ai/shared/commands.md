@@ -51,10 +51,16 @@ make worker
 # from external cron, a k8s CronJob, or a one-off REPL call.
 make scheduler
 
+# MCP server — a separate process, off by default. Needs `uv sync --extra mcp`, and
+# in _env/local.env: MCP_ENABLED=true plus the JWT_SECRET_KEY the API server uses.
+# Serves http://127.0.0.1:8002/mcp to callers with a customer access token.
+make mcp
+
 # Direct invocation (reference only)
 uvicorn src._apps.server.app:app --reload --host 127.0.0.1 --port 8001
 python run_server_local.py --env local
 python run_worker_local.py --env local
+python -m src._apps.mcp                          # reads the process environment
 ```
 
 ## Test
@@ -132,6 +138,7 @@ uv sync                                          # core only
 uv sync --group dev --extra admin --extra aws    # Dev default (same as make setup, #104)
 uv sync --extra admin                            # NiceGUI admin dashboard only
 uv sync --extra aws                              # S3/MinIO/DynamoDB/S3Vectors
+uv sync --extra mcp                              # MCP server process (ADR 068)
 uv sync --extra pydantic-ai --extra aws          # Bedrock LLM/Embedding (includes aioboto3)
 ```
 

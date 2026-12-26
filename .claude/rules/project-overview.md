@@ -12,7 +12,7 @@ paths:
 
 # Project Overview
 
-> Last synced: 2026-11-16 via #447
+> Last synced: 2026-12-26 via #18
 > For tech stack, refer to project-dna.md §8; for layer structure, refer to §1.
 > For the Optional infra toggle surface (env var → disabled behavior per infra), see AGENTS.md "Optional Infrastructure Toggles" + [ADR 042](../../docs/history/042-optional-infrastructure-di-pattern.md).
 > This file only contains **project-level context** not covered in project-dna.md.
@@ -24,7 +24,8 @@ AI Agent Backend Platform built on FastAPI with DDD modular layered architecture
 - Server: `src/_apps/server/` — FastAPI (uvicorn)
 - Worker: `src/_apps/worker/` — Taskiq (broker abstraction: SQS/RabbitMQ/InMemory)
 - Admin: `src/_apps/admin/` — NiceGUI (mounted on server via ui.run_with) — **mounted only when the `admin` extra is installed**; otherwise the server boots normally and emits only an `admin_mount_skipped` structured log line (#104). UI follows the admin design system (token theme + `components/` builders, #193).
-- Scheduler: `src/_apps/worker/scheduler.py` — Taskiq `TaskiqScheduler` (`make scheduler` → `run_scheduler_local.py`). A **fourth runtime process**, not a fourth app package: it imports `worker.app` so `bootstrap_app` runs (middlewares + domain wiring) on the scheduler too, then enqueues tasks carrying a `schedule=[{"cron": ...}]` label. Today that is `audit_cleanup_task` (`0 3 * * *`), whose job is an **irreversible `DELETE`** bounded only by `AUDIT_LOG_RETENTION_DAYS`. The same `@broker.task` is also reachable from external cron / a k8s `CronJob` / a one-off REPL call, so the scheduler is optional rather than the only trigger
+- MCP: `src/_apps/mcp/` — MCP tools over Streamable HTTP; separate process, needs the `mcp` extra and `MCP_ENABLED=true` (#18, ADR 068)
+- Scheduler: `src/_apps/worker/scheduler.py` — Taskiq `TaskiqScheduler` (`make scheduler` → `run_scheduler_local.py`). A **separate runtime process**, not an app package of its own: it imports `worker.app` so `bootstrap_app` runs (middlewares + domain wiring) on the scheduler too, then enqueues tasks carrying a `schedule=[{"cron": ...}]` label. Today that is `audit_cleanup_task` (`0 3 * * *`), whose job is an **irreversible `DELETE`** bounded only by `AUDIT_LOG_RETENTION_DAYS`. The same `@broker.task` is also reachable from external cron / a k8s `CronJob` / a one-off REPL call, so the scheduler is optional rather than the only trigger
 - AWS infrastructure (ObjectStorage/DynamoDB/S3Vectors) requires the `aws` extra. If the relevant env vars are unset, the lazy import never fires, so boot succeeds without the extra (#104 Part 2)
 
 ## Dependency Direction
@@ -47,6 +48,7 @@ Interface → Application → Domain ← Infrastructure
 - STORAGE_TYPE-driven validation: S3/MinIO config group required when set
 - VECTOR_STORE_TYPE-driven validation: unknown value rejected against `KNOWN_VECTOR_STORE_TYPES` (`inmemory`, `s3vectors`); `s3vectors` requires the full S3Vectors config group. Unset → `inmemory`, whose filter support is a strict subset of the S3 syntax (#328)
 - Partial config group validation: S3, MinIO, DynamoDB, S3Vectors, SQS, Embedding (OpenAI/Bedrock), LLM (OpenAI/Anthropic/Bedrock), Notification (Slack/Discord), Notification/Routing (warning threshold below severity; per-tier webhook URL requires both a provider and the warning threshold)
+- MCP: with `MCP_ENABLED=true`, `JWT_SECRET_KEY` must be set explicitly, and stg/prod also need `MCP_ALLOWED_HOSTS`; `*` is rejected in every env
 - Logging: `LOG_LEVEL` (DEBUG/INFO/WARNING/ERROR), `LOG_JSON_FORMAT` (None → derive from ENV; True/False to force-override)
 
 ## Key Value Objects
