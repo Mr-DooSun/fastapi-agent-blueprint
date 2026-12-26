@@ -41,7 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   another field, or a column added only in `build_column_defs`, gets no value until
   `build_row_data` is overridden to add that field.
 - **Search terms are literal** (#480). `%`, `_` and `\` no longer act as wildcards or
-  escapes. Code that passed a LIKE pattern as a search term must build its own query.
+  escapes. Code that passed a LIKE pattern in `QueryFilter.search_query` or
+  `AuditLogFilter.username_like` must build its own query.
 
 ### Added
 
@@ -192,10 +193,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stg and prod, ran and created its admin there; it refuses now.
 - Saving the permission dialog no longer deletes permissions this version does not know
   (#480). Stored unknown keys are kept, unknown keys sent as input are still dropped,
-  and the audit entry records what was stored.
+  and the audit entry records what was stored. Such a key has no checkbox, so it cannot
+  be removed in this dialog.
 - Admin lists, the audit log included, no longer send the browser fields the table does
-  not show (#480), such as document bodies and usage metadata. Masked columns still
-  read `****`.
+  not show (#480), such as document bodies and usage metadata; the row `id` is still
+  sent. Masked columns still read `****`.
 - The audit log keeps the applied filter while paging, so a value typed without pressing
   Apply is not applied (#480). Quick clicks no longer leave the page number and the rows
   apart, a failed query is reported instead of silently skipping a page, and Since and
