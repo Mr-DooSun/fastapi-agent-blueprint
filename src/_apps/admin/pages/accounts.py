@@ -30,6 +30,20 @@ from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
 # page_configs is injected by bootstrap_admin() after discovery
 page_configs: list[BaseAdminPage] = []
 
+# The keys that belong to no domain, named as the sidebar names their pages.
+_FIXED_PERMISSION_LABELS = {
+    "accounts": "Accounts",
+    "agents": "Agents",
+    "audit_log": "Audit Log",
+    "prompts": "Prompts",
+}
+
+
+def _permission_label(key: str) -> str:
+    """The page a key opens, by name. An unknown key is shown as stored."""
+    domains = {page.domain_name: page.display_name for page in page_configs}
+    return {**domains, **_FIXED_PERMISSION_LABELS}.get(key, key)
+
 
 @ui.page("/admin/accounts")
 @admin_error_boundary(context="admin_accounts")
@@ -44,8 +58,6 @@ async def accounts_page():
     admin_layout(page_configs, current_domain="accounts", session=session)
     ui.label("Admin Accounts").classes("text-h5 q-mb-md")
 
-    admins_container = ui.column().classes("w-full q-gutter-sm")
-
     async def refresh_list():
         # Defensive: this also runs after a successful create/update/delete
         # (outside those callbacks' try blocks), so a refresh-time failure must
@@ -59,6 +71,7 @@ async def accounts_page():
             await AdminErrorHandler.handle(exc, context="admin_accounts_refresh")
 
     # ── Create admin form ──
+    # Above the list, so adding an admin does not mean scrolling past them all.
     with ui.expansion("Create New Admin", icon="person_add").classes("w-full q-mb-md"):
         new_username = c.text_field("Username").classes("full-width")
         new_full_name = c.text_field("Full Name").classes("full-width")
@@ -68,7 +81,7 @@ async def accounts_page():
         perm_checkboxes: dict[str, ui.checkbox] = {}
         with ui.row().classes("q-gutter-sm"):
             for key in all_keys:
-                perm_checkboxes[key] = ui.checkbox(key, value=True)
+                perm_checkboxes[key] = ui.checkbox(_permission_label(key), value=True)
 
         temp_pw_label = ui.label("").classes("text-mono text-weight-bold q-mt-sm")
         temp_pw_label.set_visibility(False)
@@ -127,6 +140,7 @@ async def accounts_page():
             .classes("q-mt-sm")
         )
 
+    admins_container = ui.column().classes("w-full q-gutter-sm")
     await refresh_list()
 
 
@@ -152,7 +166,9 @@ def _render_admin_list(
                         flags.append("temp-pw")
                     if flags:
                         ui.label(", ".join(flags)).classes("text-caption text-warning")
-                    perms_text = ", ".join(admin.permissions) or "(none)"
+                    perms_text = (
+                        ", ".join(map(_permission_label, admin.permissions)) or "(none)"
+                    )
                     ui.label("Permissions: " + perms_text).classes("text-caption")
 
                 with ui.row().classes("q-gutter-sm"):
@@ -166,7 +182,7 @@ def _render_admin_list(
                             with ui.row().classes("q-gutter-sm"):
                                 for key in all_keys:
                                     perm_cbs[key] = ui.checkbox(
-                                        key,
+                                        _permission_label(key),
                                         value=key in (a.permissions or []),
                                     )
 
