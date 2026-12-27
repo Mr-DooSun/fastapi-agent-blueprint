@@ -88,6 +88,8 @@ def _resolve(value: Any, names: Mapping[str, Any], conditions: dict[str, Any]) -
             return names[argument]
         case "Join":
             return argument[0].join(inner(argument[1]))
+        case "Split":
+            return inner(argument[1]).split(argument[0])
         case "Equals":
             return inner(argument[0]) == inner(argument[1])
         case "If":
@@ -108,9 +110,7 @@ def _environment(**parameters: Any) -> dict[str, str]:
         "AWS::URLSuffix": "amazonaws.com",
     }
     for name, parameter in template["Parameters"].items():
-        default = parameter.get("Default", f"a-{name}")
-        is_list = parameter["Type"] == "CommaDelimitedList"
-        names[name] = default.split(",") if is_list else default
+        names[name] = parameter.get("Default", f"a-{name}")
     names |= {"DatabaseHost": "db.example.com"} | parameters
     return {
         name: str(_resolve(value, names, template["Conditions"]))
@@ -142,18 +142,63 @@ def test_the_application_starts_with_the_defaults():
     assert settings.allow_origins == []
 
 
-# One list at a time: with both filled in, swapped conditions would go unnoticed.
-def test_the_host_list_reaches_the_application():
-    hosts = ["api.example.com", "abc.example.com"]
-    settings = _settings(_environment(AllowedHosts=hosts))
-    assert (settings.allowed_hosts, settings.allow_origins) == (hosts, [])
+REGIONAL_HOSTS = ["*.execute-api.eu-west-1.amazonaws.com"]
 
 
-def test_the_origin_list_reaches_the_application():
-    origins = ["https://a.example.com", "https://b.example.com"]
-    settings = _settings(_environment(AllowOrigins=origins))
-    assert settings.allow_origins == origins
-    assert settings.allowed_hosts == ["*.execute-api.eu-west-1.amazonaws.com"]
+# One list at a time as well: with both filled in, swapped conditions go unnoticed.
+@pytest.mark.parametrize(
+    ("hosts", "origins", "expected_hosts", "expected_origins"),
+    [
+        ("", "", REGIONAL_HOSTS, []),
+        ("api.example.com", "", ["api.example.com"], []),
+        ("", "https://a.example.com", REGIONAL_HOSTS, ["https://a.example.com"]),
+        (
+            "api.example.com,b.example.com",
+            "https://a.example.com,http://localhost:3000",
+            ["api.example.com", "b.example.com"],
+            ["https://a.example.com", "http://localhost:3000"],
+        ),
+    ],
+)
+def test_host_and_origin_lists_reach_the_application(
+    hosts: str, origins: str, expected_hosts: list[str], expected_origins: list[str]
+):
+    for name, value in {"AllowedHosts": hosts, "AllowOrigins": origins}.items():
+        assert re.fullmatch(_template()["Parameters"][name]["AllowedPattern"], value)
+    environment = _environment(AllowedHosts=hosts, AllowOrigins=origins)
+    assert json.loads(environment["ALLOWED_HOSTS"]) == expected_hosts
+    assert json.loads(environment["ALLOW_ORIGINS"]) == expected_origins
+    settings = _settings(environment)
+    assert settings.allowed_hosts == expected_hosts
+    assert settings.allow_origins == expected_origins
+
+
+@pytest.mark.parametrize(
+    ("name", "item"),
+    [("AllowedHosts", "a.example.com"), ("AllowOrigins", "https://a.example.com")],
+)
+@pytest.mark.parametrize(
+    "value",
+    ["{0},", ",{0}", ",", "{0},,{0}", "{0}, {0}", " {0}", "{0} ", " "]
+    + ['"{0}"', '{0}","{0}', "'{0}'", '["{0}"]', "*", "{0},*", "{0}/path", "{0}\n{0}"],
+)
+def test_a_malformed_list_is_rejected(name: str, item: str, value: str):
+    # CloudFormation checks the whole value, and nothing checks the items later.
+    parameter = _template()["Parameters"][name]
+    assert parameter["Type"] == "String"
+    assert not re.fullmatch(parameter["AllowedPattern"], value.format(item))
+    assert parameter["ConstraintDescription"]
+
+
+def test_conditions_use_only_the_functions_cloudformation_allows_there():
+    # `cfn-lint` accepts others, such as `Fn::Join`, that the documentation does not list.
+    def functions(item: Any) -> set[str]:
+        if isinstance(item, dict):
+            return set(item).union(*map(functions, item.values()))
+        return set().union(*map(functions, item)) if isinstance(item, list) else set()
+
+    used = set().union(*map(functions, _template()["Conditions"].values()))
+    assert used <= {"Ref", "FindInMap", "Condition", "And", "Equals", "Not", "Or"}
 
 
 @pytest.mark.parametrize("name", sorted(SECRET_VARIABLES - {"DATABASE_USER"}))

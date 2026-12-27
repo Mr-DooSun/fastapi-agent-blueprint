@@ -142,7 +142,8 @@ and `$ApiUrl/health/db`; only the second one needs the database. Then deploy aga
 your own address added to the parameters:
 `AllowedHosts=abc123.execute-api.ap-northeast-2.amazonaws.com`. Until then the
 application accepts any API Gateway address in the region. Separate several hosts or
-origins with commas.
+origins with commas, without spaces. A parameter you leave out keeps its value from the last
+deployment; `'AllowedHosts=""'` empties it.
 
 To go back, deploy the previous tag again. That does not undo a migration.
 
@@ -251,7 +252,6 @@ Lambda API:
   dropped silently, and TLS with and without certificate checks.
 - The template with `cfn-lint` and `sam validate --lint`, without an AWS account.
 
-Not tested, because it needs an AWS account: whether AWS accepts the template (its
-`Conditions` use `Fn::Join`, which `cfn-lint` accepts but the AWS documentation does not
-list there), the real start time, the permissions, the VPC, the request limits, the
-headers API Gateway sends, the REST API for streaming, and the cost.
+Not tested, because it needs an AWS account: whether AWS accepts the template, the real
+start time, the permissions, the VPC, the request limits, the headers API Gateway sends,
+the REST API for streaming, and the cost.

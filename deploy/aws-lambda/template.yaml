@@ -38,24 +38,33 @@ Parameters:
   DatabaseName:
     Type: String
     AllowedPattern: ^[A-Za-z0-9_-]+$
+  # The application reads both lists as JSON, which the SAM CLI cannot pass as a
+  # parameter: it cuts the value at the first quote. The patterns check the whole list,
+  # because nothing trims or checks its items afterwards.
   AllowOrigins:
-    Type: CommaDelimitedList
-    Description: Browser origins that may call the API, for example https://app.example.com. Empty allows none.
-    Default: ""
-    AllowedPattern: ^(https?://[^\s"*]+)?$
-  AllowedHosts:
-    Type: CommaDelimitedList
+    Type: String
     Description: >-
-      Accepted Host headers. Empty accepts any API Gateway address in this region. After the first deployment,
-      set it to your own address or custom domain.
+      Browser origins that may call the API, separated by commas, for example
+      https://app.example.com,https://admin.example.com. Empty allows none.
     Default: ""
-    AllowedPattern: ^([A-Za-z0-9.-]+)?$
+    AllowedPattern: ^(https?://[A-Za-z0-9.-]+(:[0-9]+)?(,https?://[A-Za-z0-9.-]+(:[0-9]+)?)*)?$
+    ConstraintDescription: >-
+      must be empty or origins such as https://app.example.com, separated by single commas, without
+      spaces, quotes, wildcards or paths
+  AllowedHosts:
+    Type: String
+    Description: >-
+      Accepted Host headers, separated by commas. Empty accepts any API Gateway address in this region. After
+      the first deployment, set it to your own address or custom domain.
+    Default: ""
+    AllowedPattern: ^([A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*)?$
+    ConstraintDescription: >-
+      must be empty or host names such as api.example.com, separated by single commas, without spaces,
+      quotes, wildcards or ports
 
-# The application reads both lists as JSON, which the SAM CLI cannot pass as a
-# parameter: it cuts the value at the first quote.
 Conditions:
-  NoOrigins: !Equals [!Join ["", !Ref AllowOrigins], ""]
-  AnyRegionalHost: !Equals [!Join ["", !Ref AllowedHosts], ""]
+  NoOrigins: !Equals [!Ref AllowOrigins, ""]
+  AnyRegionalHost: !Equals [!Ref AllowedHosts, ""]
 
 Resources:
   # Named by the stack and not by the function, so it exists before the first
@@ -101,11 +110,11 @@ Resources:
           ALLOWED_HOSTS: !If
             - AnyRegionalHost
             - !Sub '["*.execute-api.${AWS::Region}.${AWS::URLSuffix}"]'
-            - !Sub ['["${Hosts}"]', {Hosts: !Join ['","', !Ref AllowedHosts]}]
+            - !Sub ['["${Hosts}"]', {Hosts: !Join ['","', !Split [",", !Ref AllowedHosts]]}]
           ALLOW_ORIGINS: !If
             - NoOrigins
             - "[]"
-            - !Sub ['["${Origins}"]', {Origins: !Join ['","', !Ref AllowOrigins]}]
+            - !Sub ['["${Origins}"]', {Origins: !Join ['","', !Split [",", !Ref AllowOrigins]]}]
           # The settings require a broker. Background tasks do not work with this one
           # on Lambda; see the guide before you use a route that queues a task.
           BROKER_TYPE: inmemory
