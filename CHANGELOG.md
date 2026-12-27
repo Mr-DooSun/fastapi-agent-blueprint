@@ -29,13 +29,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Grant `agents` to the admins who should see the agent catalog** (#456). The same
   rule applies: existing admins do not receive the new key. It edits nothing, but
   "Run sample" makes real, billable LLM calls where an LLM is configured.
+- **Every deployment gets a new endpoint, `POST /v1/research-assistant/ask`** (#455), and
+  no setting turns it off. It needs a customer access token. Where `pydantic-ai` is
+  installed and an LLM is configured, one request normally makes four real, billable
+  LLM calls. Without `pydantic-ai` it answers `503`.
 - **Rolling back to 0.12.0 or earlier can hide the audit log** (#451, #456). Those
   versions cannot read the new actions: saving, activating or reverting a prompt, and
   "Run sample". Once one such entry exists, their `/admin/audit-log` shows "An unexpected
   error occurred" and no rows. The entries stay in the database, new ones are still
   written, and all of them are listed again once you return to this version. From this
   version on, an action the running version does not know is shown as unknown instead
-  (#474).
+  (#474). Saving an admin's permissions on those versions also removes that admin's
+  `prompts` and `agents` keys; grant them again after you return (#480).
 - **Check a deployment that sets `ENV` in upper or mixed case** (#492), such as `PROD` or
   `Stg`. It moves to the production settings: SQL logging off, no bound values in
   database errors, a pool of 10 + 20 instead of 5 + 10 connections per process, the

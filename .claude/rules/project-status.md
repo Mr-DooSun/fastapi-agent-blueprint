@@ -17,6 +17,7 @@
   failures + NoopNotificationClient fallback, #17/#310; optional severity channel routing via `NOTIFICATION_WARNING_THRESHOLD`, #286), Prompt provider (always available as a `DbPromptProvider` Singleton — DB-backed store with code-persona fallback, not a Selector, #447/#451/ADR 066). Every other non-DB infra is optional via `providers.Selector` + lazy factories (ADR 042).
   `nicegui` in `admin` extra, `boto3`/`aioboto3` in `aws` extra (#104). Admin identity is a separate bounded context with its own credential store + JWT realm (distinct secret/issuer/audience); NiceGUI admin login +
   page-level permissions backed by `admin_identity` (#218/ADR 049, supersedes the #154/#194 single-table model).
+- MCP server: optional separate process with read-only docs tools and `classify_text`, over HTTP or (dev only) stdio; `mcp` extra + `MCP_ENABLED=true` (#18/ADR 068)
 
 ## Recent Major Changes (since v0.13.0)
 
