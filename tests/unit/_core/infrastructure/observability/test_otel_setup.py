@@ -34,6 +34,8 @@ def reset_tracer_provider():
     from opentelemetry import trace
     from opentelemetry.sdk.trace import TracerProvider as SdkTracerProvider
 
+    from src._core.infrastructure.observability import otel_setup
+
     def _reset() -> None:
         existing = getattr(trace, "_TRACER_PROVIDER", None)
         if isinstance(existing, SdkTracerProvider):
@@ -41,6 +43,7 @@ def reset_tracer_provider():
                 existing.shutdown()
         trace._TRACER_PROVIDER_SET_ONCE._done = False
         trace._TRACER_PROVIDER = None
+        otel_setup._provider = None
 
     _reset()
     yield
@@ -141,3 +144,30 @@ class TestConfigureOtel:
         ):
             with pytest.raises(ModuleNotFoundError, match="some_other_lib"):
                 _instrument_pydantic_ai_agents()
+
+
+class TestShutdownTracing:
+    def test_stops_the_provider_it_created_once(self):
+        from src._core.infrastructure.observability import otel_setup
+
+        with patch(_EXPORTER_PATCH) as exporter:
+            otel_setup.configure_otel(_make_fake_settings(), service_name="test-svc")
+            otel_setup.shutdown_tracing()
+            otel_setup.shutdown_tracing()
+
+        exporter.return_value.shutdown.assert_called_once()
+
+    def test_leaves_the_provider_of_somebody_else_running(self):
+        from opentelemetry import trace
+        from opentelemetry.sdk.trace import TracerProvider
+
+        from src._core.infrastructure.observability import otel_setup
+
+        theirs = TracerProvider()
+        trace.set_tracer_provider(theirs)
+        otel_setup.configure_otel(_make_fake_settings(), service_name="test-svc")
+
+        with patch.object(theirs, "shutdown") as shutdown:
+            otel_setup.shutdown_tracing()
+
+        shutdown.assert_not_called()

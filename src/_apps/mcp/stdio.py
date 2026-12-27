@@ -8,6 +8,7 @@ import sys
 from src._apps.mcp.bootstrap import build_stdio_server, configure_process
 from src._apps.mcp.di.container import create_mcp_container
 from src._core.exceptions.base_exception import BaseCustomException
+from src._core.infrastructure.observability.otel_bootstrap import shutdown_otel
 
 
 async def serve_stdio(user_id: int) -> None:
@@ -24,7 +25,10 @@ async def serve_stdio(user_id: int) -> None:
         await server.run_stdio_async()
     finally:
         # An open SQLite connection has a thread that keeps the process alive.
-        await database.dispose()
+        try:
+            await database.dispose()
+        finally:
+            await shutdown_otel()
 
 
 async def require_user(container, user_id: int) -> None:

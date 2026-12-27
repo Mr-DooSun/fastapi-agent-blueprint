@@ -14,7 +14,9 @@ an import-time crash.
 
 from __future__ import annotations
 
+import atexit
 import os
+import threading
 from typing import TYPE_CHECKING
 
 import structlog
@@ -30,6 +32,13 @@ if TYPE_CHECKING:
 
 _logger = structlog.stdlib.get_logger(__name__)
 
+# How long a stopping process waits for its last spans. A collector that does not
+# answer would otherwise hold it for the exporter's own 10 seconds or more.
+_MAX_SHUTDOWN_SECONDS = 3.0
+
+# The provider created here. One that somebody else installed is theirs to stop.
+_provider: TracerProvider | None = None
+
 
 def configure_otel(settings: Settings, service_name: str) -> None:
     """Wire a global TracerProvider + OTLP gRPC exporter, then patch PydanticAI.
@@ -43,6 +52,7 @@ def configure_otel(settings: Settings, service_name: str) -> None:
     in pydantic-ai 1.83+) but skip the provider/exporter setup so we don't
     fight the existing provider or leak BatchSpanProcessor threads.
     """
+    global _provider
     current = trace.get_tracer_provider()
     if not isinstance(current, ProxyTracerProvider):
         _instrument_pydantic_ai_agents()
@@ -61,10 +71,14 @@ def configure_otel(settings: Settings, service_name: str) -> None:
         resource_attrs["service.name"] = service_name
     resource = Resource.create(resource_attrs)
 
-    provider = TracerProvider(resource=resource)
+    # The SDK's own exit hook has no time limit; ``shutdown_tracing`` replaces it.
+    provider = TracerProvider(resource=resource, shutdown_on_exit=False)
     exporter = OTLPSpanExporter(endpoint=settings.otel_exporter_otlp_endpoint)
     provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
+    _provider = provider
+    # For a process that ends without its shutdown hook. It does nothing after one.
+    atexit.register(shutdown_tracing)
 
     _instrument_pydantic_ai_agents()
     _logger.info(
@@ -72,6 +86,20 @@ def configure_otel(settings: Settings, service_name: str) -> None:
         endpoint=settings.otel_exporter_otlp_endpoint,
         service_name=service_name if not env_has_service_name else "(env override)",
     )
+
+
+def shutdown_tracing() -> None:
+    """Send the spans that are still waiting, for at most 3 seconds, and stop."""
+    global _provider
+    provider, _provider = _provider, None
+    if provider is None:
+        return
+    # A daemon thread, so an export that is stuck cannot keep the process alive.
+    sender = threading.Thread(target=provider.shutdown, daemon=True)
+    sender.start()
+    sender.join(_MAX_SHUTDOWN_SECONDS)
+    if sender.is_alive():
+        _logger.warning("otel_shutdown_timed_out", seconds=_MAX_SHUTDOWN_SECONDS)
 
 
 def _instrument_pydantic_ai_agents() -> None:
