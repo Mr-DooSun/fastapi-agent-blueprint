@@ -27,6 +27,7 @@ from src._core.infrastructure.mcp.tool_registry import McpToolRegistry
 from src._core.infrastructure.mcp.tool_server import McpToolServer
 from src._core.infrastructure.observability.otel_bootstrap import (
     maybe_configure_otel,
+    shutdown_otel_with,
 )
 
 SERVER_NAME = "fastapi-agent-blueprint"
@@ -167,4 +168,5 @@ def build_http_app(container) -> Starlette:
     app.add_middleware(CancelOldProtocolOnDisconnect)
     app.add_middleware(RequestLogMiddleware)
     app.add_middleware(CorrelationIdMiddleware)
+    shutdown_otel_with(app)
     return app

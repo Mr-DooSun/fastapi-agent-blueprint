@@ -36,6 +36,7 @@ from src._core.infrastructure.logging.request_log_middleware import (
 )
 from src._core.infrastructure.observability.otel_bootstrap import (
     maybe_configure_otel,
+    shutdown_otel_with,
 )
 from src._core.infrastructure.persistence.rdb.database import Base, Database
 from src._core.infrastructure.prompt import models as _prompt_models  # noqa: F401
@@ -54,6 +55,8 @@ def bootstrap_app(app: FastAPI) -> None:
     _bootstrap_domains(app, container)
     _install_inline_task_runtime(container)
     _mount_admin_if_available(app)
+    # Last, so that it is the outermost: the spans of all other shutdown work count.
+    shutdown_otel_with(app)
 
 
 # ---------------------------------------------------------------------------

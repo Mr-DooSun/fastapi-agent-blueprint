@@ -148,6 +148,14 @@ OTEL_SERVICE_NAME=your-service-name make dev
 The `OTEL_RESOURCE_ATTRIBUTES=service.name=foo` env var also works (OTel SDK
 standard). Both take precedence over the blueprint default.
 
+## When a process stops
+
+Spans are sent in batches, up to 5 seconds after they end. When the server, the
+worker or the MCP server stops, it sends the remaining ones first and waits for
+at most 3 seconds. If the collector does not answer in that time, those spans
+are lost and the log says `otel_shutdown_timed_out`. A process that is killed
+(`SIGKILL`) sends nothing.
+
 ## Troubleshooting
 
 | Symptom | Likely cause | Fix |
