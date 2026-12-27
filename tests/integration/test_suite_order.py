@@ -33,8 +33,24 @@ _UNIT_THEN_E2E = (
 )
 
 
-def test_unit_tests_before_e2e_pass_exit_and_leave_the_database_alone(tmp_path):
-    configured_database = tmp_path / "developer.db"
+# Run after a unit test that boots the server inside the test. No e2e module can take
+# this place: they import the server, which boots it before any test runs.
+_SERVER_IS_STILL_WIRED = """
+def test_a_bad_token_is_refused():
+    from starlette.testclient import TestClient
+
+    from src._apps.server.app import app
+
+    client = TestClient(
+        app, base_url="http://127.0.0.1", raise_server_exceptions=False
+    )
+    response = client.get("/v1/auth/me", headers={"Authorization": "Bearer bad"})
+    assert response.status_code == 401, response.text
+"""
+
+
+def _run_pytest(tests: list[str], database: Path) -> None:
+    """Run ``tests`` in this order in a process of their own; all have to pass."""
     env = {
         key: value
         for key, value in os.environ.items()
@@ -45,14 +61,14 @@ def test_unit_tests_before_e2e_pass_exit_and_leave_the_database_alone(tmp_path):
         "ADMIN_BOOTSTRAP_ENABLED": "false",
         "ADMIN_STORAGE_SECRET": "suite-order-test",
         "DATABASE_ENGINE": "sqlite",
-        "DATABASE_NAME": str(configured_database),
+        "DATABASE_NAME": str(database),
         "TEST_DB_ENGINE": "sqlite",
     }
 
     # A process that does not exit ends in TimeoutExpired.
     run = subprocess.run(
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-        + list(_UNIT_THEN_E2E),
+        + ["-c", str(_ROOT / "pyproject.toml"), *tests],
         cwd=_ROOT,
         env=env,
         capture_output=True,
@@ -61,5 +77,22 @@ def test_unit_tests_before_e2e_pass_exit_and_leave_the_database_alone(tmp_path):
     )
 
     assert run.returncode == 0, run.stdout[-4000:] + run.stderr[-2000:]
+
+
+def test_unit_tests_before_e2e_pass_exit_and_leave_the_database_alone(tmp_path):
+    configured_database = tmp_path / "developer.db"
+
+    _run_pytest(list(_UNIT_THEN_E2E), configured_database)
+
     # SQLite creates the file on the first connection.
     assert not configured_database.exists()
+
+
+def test_a_server_booted_inside_a_unit_test_stays_wired(tmp_path):
+    later_test = tmp_path / "test_later.py"
+    later_test.write_text(_SERVER_IS_STILL_WIRED)
+
+    _run_pytest(
+        ["tests/unit/_apps/admin/test_admin_container_topology.py", str(later_test)],
+        tmp_path / "developer.db",
+    )
