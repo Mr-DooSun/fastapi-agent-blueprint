@@ -220,7 +220,7 @@ async def test_clicks_during_a_slow_load_start_nothing(monkeypatch):
     repository.gate.clear()
     await screen.click("Next")
     for text in ("Previous", "Next", "Apply"):
-        assert "disable" in screen.button(text).props, text
+        assert screen.button(text).props.get("disable"), text
     # Clicks sent before the browser learned that the buttons are disabled.
     screen.type_username("other")
     for text in ("Next", "Previous", "Apply"):
@@ -233,8 +233,8 @@ async def test_clicks_during_a_slow_load_start_nothing(monkeypatch):
     await screen.settle()
 
     assert screen.shown() == (["Total: 150", "3 / 3"], ["None:3"])
-    assert "disable" not in screen.button("Previous").props
-    assert "disable" not in screen.button("Apply").props
+    assert not screen.button("Previous").props.get("disable")
+    assert not screen.button("Apply").props.get("disable")
 
 
 @pytest.mark.parametrize("failing", ["Next", "Previous", "Apply"])
@@ -252,7 +252,7 @@ async def test_a_failed_load_changes_nothing_and_says_so(monkeypatch, failing):
     assert screen.shown() == before
     assert len(notices) == 1
     for text in ("Previous", "Next", "Apply"):
-        assert "disable" not in screen.button(text).props, text
+        assert not screen.button(text).props.get("disable"), text
 
     # The next move starts from what is on screen, with the filter that drew it.
     repository.fail = False
