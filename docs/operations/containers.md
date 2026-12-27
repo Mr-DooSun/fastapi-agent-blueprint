@@ -173,7 +173,12 @@ posture. At minimum:
   [`../reference.md`](../reference.md) for the full settings surface.
 - Point `DATABASE_*` at managed infrastructure and drop the `postgres` and
   `rabbitmq` services, or replace RabbitMQ with `BROKER_TYPE=sqs`.
-- Replace `ALLOWED_HOSTS` / `ALLOW_ORIGINS` — `["*"]` is a local convenience.
+- Replace `ALLOWED_HOSTS` / `ALLOW_ORIGINS` — `["*"]` is a local convenience, and
+  `stg` / `prod` refuse to start with it. Keep `127.0.0.1` in `ALLOWED_HOSTS`: the
+  image's health check calls that address, and without it the container is reported
+  unhealthy. If you cannot list every host, for example because a load balancer's
+  health check sends a changing IP address, set `ALLOWED_HOSTS_ALLOW_ANY=true`
+  together with `["*"]`; something in front of the app should then check the host.
 - Set `ADMIN_STORAGE_SECRET` and the `JWT_*` / `ADMIN_JWT_*` secrets. The admin
   realm's secret must differ from the customer realm's; a validator rejects
   realm collapse.
