@@ -3,6 +3,8 @@
 How the image is built, what `docker compose up` gives you, and what to change
 before this reaches a real environment.
 
+To run the API server on AWS Lambda instead, see [aws-lambda.md](aws-lambda.md).
+
 Until #332 none of this was documented and neither entry point worked: the
 image could not build as shipped, and `docker compose config` exited 1 on a
 clean clone.

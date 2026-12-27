@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Optional deployment of the API server to AWS Lambda** (#6): a Dockerfile that adds the
+  AWS Lambda Web Adapter to the application image, an AWS SAM template, and
+  [a guide](docs/operations/aws-lambda.md) to the limits, the deployment order and the
+  cost, with a section on Google Cloud Run. The template has not been deployed to AWS. The
+  admin UI, WebSocket, the worker and the scheduler stay on a server.
+
 ## [0.13.0] - 2026-12-27
 
 ### Upgrading
