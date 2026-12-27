@@ -108,8 +108,10 @@ class TestConstantWorkOnTheMissPath:
         real_checkpw = bcrypt.checkpw
 
         def recording_checkpw(password: bytes, digest: bytes) -> bool:
+            matched = real_checkpw(password, digest)
+            # Only now: bcrypt refuses a malformed digest at once, without the work.
             checked.append(digest.decode())
-            return real_checkpw(password, digest)
+            return matched
 
         monkeypatch.setattr(security.bcrypt, "checkpw", recording_checkpw)
         stored = security.hash_password(uuid.uuid4().hex)
