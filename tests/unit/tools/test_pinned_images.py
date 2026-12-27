@@ -14,14 +14,53 @@ _PINNED = re.compile(r"\S+:[\w][\w.-]*@sha256:[0-9a-f]{64}")
 _OWN_IMAGE = "${APP_IMAGE}"
 
 
+def _external_images(text: str) -> list[str]:
+    lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+    text = "\n".join(lines)
+    stages = re.findall(r"^FROM\s.*\sAS\s+(\S+)", text, re.M | re.I)
+    images = re.findall(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)", text, re.M | re.I)
+    # ``COPY --from=``, wherever the flag stands, and ``RUN --mount=...,from=``.
+    images += re.findall(r"\bfrom=([^\s,]+)", text)
+    return [image for image in images if image not in (*stages, _OWN_IMAGE)]
+
+
+def _is_pinned(image: str) -> bool:
+    return bool(_PINNED.fullmatch(image)) and ":latest@" not in image
+
+
 @pytest.mark.parametrize("dockerfile", _DOCKERFILES)
 def test_external_images_are_pinned(dockerfile: str) -> None:
-    text = (_ROOT / dockerfile).read_text()
-    stages = re.findall(r"^FROM\s+\S+\s+AS\s+(\S+)", text, re.M | re.I)
-    images = re.findall(r"^FROM\s+(?:--platform=\S+\s+)?(\S+)", text, re.M | re.I)
-    images += re.findall(r"^COPY\s+--from=(\S+)", text, re.M | re.I)
+    images = _external_images((_ROOT / dockerfile).read_text())
 
-    external = [image for image in images if image not in (*stages, _OWN_IMAGE)]
-    assert external
-    assert [image for image in external if not _PINNED.fullmatch(image)] == []
-    assert not [image for image in external if ":latest@" in image]
+    assert images
+    assert [image for image in images if not _is_pinned(image)] == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "FROM example.org/uv:latest",
+        "FROM --platform=linux/amd64 example.org/uv:latest AS other",
+        "COPY --from=example.org/uv:latest /uv /bin/",
+        "COPY --chmod=755 --from=example.org/uv:latest /uv /bin/",
+        "RUN --mount=from=example.org/uv:latest,source=/uv,target=/uv /uv sync",
+        "RUN --mount=type=bind,from=example.org/uv:latest,target=/uv /uv sync",
+    ],
+)
+def test_an_unpinned_image_is_found_in_every_spelling(line: str) -> None:
+    (image,) = _external_images(line)
+
+    assert not _is_pinned(image)
+
+
+def test_a_stage_of_the_same_file_is_not_an_external_image() -> None:
+    pinned = f"example.org/uv:1.0@sha256:{'0' * 64}"
+    text = f"""
+# COPY --from=example.org/uv:latest in a comment
+FROM --platform=linux/amd64 {pinned} AS uv
+COPY --chmod=755 --from=uv /uv /bin/
+RUN --mount=from=uv,source=/uv,target=/uv /uv sync
+"""
+
+    assert _external_images(text) == [pinned]
+    assert _is_pinned(pinned)

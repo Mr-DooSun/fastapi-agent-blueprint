@@ -15,9 +15,10 @@
 # environment at run time, which compose `env_file` and every orchestrator's
 # secret mechanism already provide.
 
-# Base images are pinned by version and digest, so a commit always builds from the
-# same inputs. A rebuild alone therefore brings no operating system fixes: Dependabot
-# proposes new digests once a month (.github/dependabot.yml). The digests are the
+# The base images and uv are pinned by version and digest, so a commit always starts
+# from the same ones. The Dockerfile syntax image above and the apt packages below are
+# not pinned. A rebuild alone does not update the base image: Dependabot proposes new
+# digests once a month (.github/dependabot.yml). The digests are the
 # multi-architecture indexes.
 #
 # uv has a stage of its own because Dependabot reads FROM lines, not COPY --from.
