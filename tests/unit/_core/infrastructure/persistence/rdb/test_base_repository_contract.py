@@ -85,8 +85,14 @@ def no_returning(test_db, monkeypatch):
     on the two engines CI runs.
     """
     dialect = test_db.async_engine.sync_engine.dialect
-    monkeypatch.setattr(dialect, "insert_returning", False, raising=False)
-    monkeypatch.setattr(dialect, "insert_executemany_returning", False, raising=False)
+    # SQLAlchemy derives each of these from the ones below it, once, and remembers it.
+    # In this order every real value is read, and so restored, before it can change.
+    for flag in (
+        "insert_executemany_returning_sort_by_parameter_order",
+        "insert_executemany_returning",
+        "insert_returning",
+    ):
+        monkeypatch.setattr(dialect, flag, False)
     return test_db
 
 
