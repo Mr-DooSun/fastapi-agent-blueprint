@@ -23,31 +23,39 @@ if TYPE_CHECKING:
     from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 
 
-class _SupportsProps(Protocol):
-    """What this helper actually needs: something with callable Quasar props.
+class _Lockable(Protocol):
+    """What ``button_loading`` needs from a button.
 
-    `ui.button` was the annotation, and it is *nominal* — no test double can ever
-    satisfy it, however faithful, which is why the one in `test_loading_states.py`
-    had to be passed against the type. Only `.props()` is used here, so the narrow
-    protocol is both accurate and testable.
-
-    Declared as a read-only attribute of type `Any` rather than a method, because
-    NiceGUI's own shape is neither: `Element.props` is a *property* returning a
-    callable `Props` wrapper. A method signature here would exclude the real
-    button, which is worse than the annotation it replaced.
+    A protocol, not ``ui.button``: that type is nominal, so no test double could
+    satisfy it. ``props`` and ``enabled`` are typed ``Any`` because NiceGUI
+    declares them as descriptors, not as a method and a plain attribute.
     """
 
     @property
     def props(self) -> Any: ...
 
+    @property
+    def enabled(self) -> Any: ...
+
+    def disable(self) -> Any: ...
+
+    def enable(self) -> Any: ...
+
 
 @asynccontextmanager
-async def button_loading(button: _SupportsProps) -> AsyncIterator[None]:
-    """Show Quasar ``loading`` + ``disable`` on a button while an async op runs.
+async def button_loading(button: _Lockable) -> AsyncIterator[None]:
+    """Lock a button and show it as loading while an async op runs.
 
-    Gives immediate feedback on slow admin write actions and blocks duplicate
-    submits. Cleanup runs in ``finally`` so the button is always re-enabled —
-    even when the wrapped block raises or returns early.
+    NiceGUI drops the events of a disabled element on the server, so a second
+    click that was sent before the browser learned of the lock does nothing.
+    Setting only the Quasar ``disable`` prop would grey the button and still run
+    that click.
+
+    Enter the context before the handler's first ``await``: a click that arrives
+    during an earlier one is not refused. A trigger other than the button itself,
+    such as Enter in a field, has to check ``button.enabled``.
+
+    A button that was already disabled stays disabled.
 
     Usage::
 
@@ -55,11 +63,15 @@ async def button_loading(button: _SupportsProps) -> AsyncIterator[None]:
             async with button_loading(submit_btn):
                 await slow_operation()
     """
-    button.props("loading disable")
+    was_enabled = button.enabled
+    button.disable()
+    button.props("loading")
     try:
         yield
     finally:
-        button.props(remove="loading disable")
+        button.props(remove="loading")
+        if was_enabled:
+            button.enable()
 
 
 def admin_layout(

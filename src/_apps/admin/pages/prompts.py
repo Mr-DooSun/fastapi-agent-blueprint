@@ -199,20 +199,22 @@ async def _run_write(
     success: str,
     rerender: Callable[[], Any],
 ) -> None:
-    username = await _authorised_username()
-    if username is None:
-        # Refused before any side effect, but still evidence: a write attempted
-        # after the permission was revoked (or a replayed event) is exactly what
-        # an investigation looks for.
-        await get_audit_logger().log(
-            action=action,
-            domain=_PAGE_KEY,
-            record_id=name,
-            result=AuditResult.FAILURE,
-            failure_reason="PERMISSION_DENIED",
-        )
-        return
+    # Locked before the first await, the permission check: a second click during
+    # it would otherwise write too.
     async with button_loading(button):
+        username = await _authorised_username()
+        if username is None:
+            # Refused before any side effect, but still evidence: a write attempted
+            # after the permission was revoked (or a replayed event) is exactly what
+            # an investigation looks for.
+            await get_audit_logger().log(
+                action=action,
+                domain=_PAGE_KEY,
+                record_id=name,
+                result=AuditResult.FAILURE,
+                failure_reason="PERMISSION_DENIED",
+            )
+            return
         try:
             result = await write(username)
         except BaseCustomException as exc:
