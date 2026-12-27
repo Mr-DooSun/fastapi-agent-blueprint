@@ -97,6 +97,7 @@ def _build_test_database() -> Database:
     ``TEST_DB_ENGINE=postgresql``: connect to the local docker PostgreSQL
     (see ``docker-compose.local.yml``). Use ``make test-pg`` for this path.
     ``TEST_DB_ENGINE=mysql``: connect to the MySQL server in ``TEST_DB_*``.
+    ``TEST_DB_NAME`` is required there, because this fixture drops tables.
     """
     config = DatabaseConfig(echo=False)
 

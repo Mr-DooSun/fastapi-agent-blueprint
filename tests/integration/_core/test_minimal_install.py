@@ -24,6 +24,9 @@ Acceptance criteria:
   still boots (``otel_enabled`` defaults to False). The runtime-import
   check ensures no ``opentelemetry.*`` module leaks onto the default
   import path.
+- **Part 4** — The MySQL drivers can encrypt a password for the default login of
+  MySQL 8. That needs ``cryptography``, which an extra can also bring in, so only an
+  install without extras shows that ``pymysql[rsa]`` does (#503).
 """
 
 from __future__ import annotations
@@ -237,3 +240,17 @@ class TestMinimalInstall:
         monkeypatch.setattr(settings, "mcp_enabled", True)
         with pytest.raises(SystemExit, match="uv sync --extra mcp"):
             main()
+
+
+def test_the_mysql_drivers_can_encrypt_a_password():
+    """aiomysql calls the same function of pymysql, which raises without the package."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from pymysql import _auth
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    public_key = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+
+    assert len(_auth.sha2_rsa_encrypt(b"password", b"x" * 20, public_key)) == 256

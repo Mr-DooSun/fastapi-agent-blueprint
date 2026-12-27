@@ -10,7 +10,7 @@ from sqlalchemy import create_engine, text
 
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.database import Database
-from tests.db_server import ENGINE, server_options, sync_dsn
+from tests.db_server import ENGINE, login_options, sync_dsn
 
 pytestmark = pytest.mark.skipif(ENGINE != "mysql", reason="MySQL only")
 
@@ -19,7 +19,7 @@ USER, PASSWORD = "default_login_test", "default-login-pw"  # noqa: S105
 
 @pytest.fixture
 def uncached_account():
-    admin = create_engine(sync_dsn(server_options()), isolation_level="AUTOCOMMIT")
+    admin = create_engine(sync_dsn(login_options()), isolation_level="AUTOCOMMIT")
     with admin.connect() as connection:
         connection.execute(text(f"DROP USER IF EXISTS {USER}"))
         connection.execute(
@@ -35,10 +35,9 @@ def uncached_account():
 
 @pytest.mark.asyncio
 async def test_both_drivers_log_in(uncached_account):
-    options = server_options() | {
+    options = login_options() | {
         "database_user": USER,
         "database_password": PASSWORD,
-        "database_name": "",
     }
     database = Database(**options, config=DatabaseConfig())
     try:

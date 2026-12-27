@@ -11,7 +11,7 @@ from sqlalchemy import text
 
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.database import Database
-from tests.db_server import ENGINE, server_options
+from tests.db_server import ENGINE, login_options
 
 pytestmark = pytest.mark.skipif(ENGINE == "sqlite", reason="needs a database server")
 
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.skipif(ENGINE == "sqlite", reason="needs a database ser
 @pytest_asyncio.fixture(params=["stg", "prod"])
 async def database(request) -> AsyncGenerator[Database, None]:
     db = Database(
-        **server_options(),
+        **login_options(),
         config=DatabaseConfig.from_env(request.param, ENGINE),
     )
     yield db

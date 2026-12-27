@@ -75,8 +75,9 @@ ALTER TABLE user
   DROP COLUMN permissions;
 ```
 
-A database that v0.6.0 or older created also keeps the short type for document texts,
-which ends at 64 KB. Change it once, after the upgrade:
+Every MySQL database that v0.13.0 or an older release created also keeps the short type
+for document texts, which ends at 64 KB. That includes each one repaired as above. Change
+it once, after the upgrade:
 
 ```sql
 ALTER TABLE document MODIFY content LONGTEXT NOT NULL;
