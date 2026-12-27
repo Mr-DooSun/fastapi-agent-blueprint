@@ -35,6 +35,7 @@ Quick index for the `docs/` folder.
 |---|---|
 | [operations/containers.md](operations/containers.md) | Docker image and the `docker compose up` reference stack — build args, ports, migrations, what to change before production |
 | [operations/aws-lambda.md](operations/aws-lambda.md) | Optional AWS Lambda deployment — what works there, limits, deployment order, security, cost; a short section on Google Cloud Run |
+| [operations/database-connections.md](operations/database-connections.md) | Time limits for database connections and queries in `stg` / `prod`, and what happens when a connection dies silently |
 | [operations/rdb-migrations.md](operations/rdb-migrations.md) | Alembic rollout, rollback, and the zero-downtime expand-contract playbook |
 | [operations/error-notifications.md](operations/error-notifications.md) | Slack / Discord error alerts — setup, severity channel routing, coverage limits, cooldown and payload caveats |
 | [operations/observability-otel.md](operations/observability-otel.md) | OpenTelemetry — Jaeger / Tempo / Phoenix setup |

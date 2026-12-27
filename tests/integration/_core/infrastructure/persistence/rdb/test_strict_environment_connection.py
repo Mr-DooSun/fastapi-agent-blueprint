@@ -49,3 +49,17 @@ async def test_the_server_applies_the_session_limits(database: Database):
         ("idle_in_transaction_session_timeout", "300000", "client"),
         ("application_name", "server_api", "client"),
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(ENGINE != "mysql", reason="MySQL settings")
+async def test_mysql_applies_the_session_limits(database: Database):
+    async with database.session() as session:
+        row = await session.execute(
+            text(
+                "SELECT @@max_execution_time, @@innodb_lock_wait_timeout,"
+                " @@lock_wait_timeout"
+            )
+        )
+
+    assert tuple(row.one()) == (30000, 30, 30)

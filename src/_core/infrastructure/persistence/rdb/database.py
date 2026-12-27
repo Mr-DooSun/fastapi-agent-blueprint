@@ -17,6 +17,10 @@ from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.persistence.rdb.bound_value_redaction import (
     hide_bound_values_in_errors,
 )
+from src._core.infrastructure.persistence.rdb.bounded_connection import (
+    bounded_connect_args,
+    replace_silent_connections,
+)
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
 from src._core.infrastructure.persistence.rdb.sqlite_connection import (
@@ -126,7 +130,7 @@ def _engine_kwargs(
     The async SQLite engine gets its own connection class, because only there can
     a statement be cancelled: see ``LockReleasingConnection``.
     """
-    exclude: set[str] = {"echo"}
+    exclude: set[str] = {"echo", "bounded_waits"}
     if exclude_connect_args:
         exclude.add("connect_args")
     if engine == "sqlite":
@@ -183,10 +187,13 @@ class Database:
             **_engine_kwargs(config, engine, exclude_connect_args=True),
         )
 
-        self.async_engine = create_async_engine(
-            url=async_dsn,
-            **_engine_kwargs(config, engine),
-        )
+        async_kwargs = _engine_kwargs(config, engine)
+        if config.bounded_waits:
+            async_kwargs["connect_args"] |= bounded_connect_args(engine)
+            async_kwargs["pool_pre_ping"] = False  # replaced below
+        self.async_engine = create_async_engine(url=async_dsn, **async_kwargs)
+        if config.bounded_waits:
+            replace_silent_connections(self.async_engine)
 
         # ``DatabaseConfig.echo`` used to be passed to ``create_engine``,
         # which in turn installs a ``StreamHandler`` on
