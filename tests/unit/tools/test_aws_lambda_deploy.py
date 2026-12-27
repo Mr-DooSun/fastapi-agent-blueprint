@@ -271,6 +271,10 @@ def test_the_http_api_is_the_only_entry_and_adds_nothing():
     }
 
 
+def test_the_outputs_keep_the_names_the_guide_uses():
+    assert set(_template()["Outputs"]) == {"ApiUrl", "LogGroupName"}
+
+
 def test_the_function_runs_in_the_given_vpc():
     assert _function()["VpcConfig"] == {
         "SubnetIds": {"Ref": "SubnetIds"},
