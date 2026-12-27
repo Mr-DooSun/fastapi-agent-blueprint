@@ -130,3 +130,135 @@ def test_no_demo_admin_in_a_strict_environment(checkout: Path, env: str):
     for done in (by_argument, by_process):
         assert done.returncode == 2, done.stderr[-2000:]
         assert "Refusing to seed a demo admin" in done.stderr
+
+
+# ── The demo admin's target ────────────────────────────────────────────────
+
+_ENV_FILE = {
+    "ENV": "local",
+    "DATABASE_ENGINE": "sqlite",
+    "DATABASE_USER": "unused",
+    "DATABASE_PASSWORD": "unused",
+    "DATABASE_HOST": "unused",
+    "DATABASE_PORT": "0",
+    "DATABASE_NAME": "./demo.db",
+}
+
+
+def _write(path: Path, values: dict[str, str]) -> None:
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("".join(f"{name}={value}\n" for name, value in values.items()))
+
+
+def _seed(checkout: Path, **env: str) -> subprocess.CompletedProcess[str]:
+    """Without ``BASE_ENV``, which states a target of its own."""
+    passed = {key: os.environ[key] for key in ("PATH", "HOME") if key in os.environ}
+    return subprocess.run(
+        [sys.executable, "scripts/seed_demo_admin.py", "--env", "demo"],
+        cwd=checkout,
+        env={
+            **passed,
+            "PYTHONPATH": str(REPO_ROOT),
+            "ADMIN_STORAGE_SECRET": BASE_ENV["ADMIN_STORAGE_SECRET"],
+            **env,
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+
+def _without(name: str) -> dict[str, str]:
+    return {key: value for key, value in _ENV_FILE.items() if key != name}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize(
+    ("process", "dotenv", "env_file", "reason"),
+    [
+        ({"ENV": "PROD"}, {}, _ENV_FILE, "ENV in the process environment names"),
+        ({"env": "stg"}, {}, _ENV_FILE, "ENV in the process environment names"),
+        ({}, {"ENV": "prod"}, _ENV_FILE, "ENV in .env names"),
+        ({}, {}, {**_ENV_FILE, "ENV": "prod"}, "the settings resolve to"),
+        ({}, {}, _without("ENV"), "ENV is not set anywhere"),
+        ({"ENV": ""}, {}, _without("ENV"), "ENV is not set anywhere"),
+        (
+            {"DATABASE_HOST": "elsewhere.internal"},
+            {},
+            _without("DATABASE_HOST"),
+            "but not DATABASE_HOST",
+        ),
+        (
+            {},
+            {"database_name": "elsewhere.internal"},
+            _without("DATABASE_NAME"),
+            "but not DATABASE_NAME",
+        ),
+        (
+            {"ENV": "prod", "env": "local"},
+            {},
+            _ENV_FILE,
+            "the process environment sets ENV in more than one letter case",
+        ),
+        (
+            {"DATABASE_NAME": "./demo.db", "database_name": "elsewhere.internal"},
+            {},
+            _ENV_FILE,
+            "the process environment sets DATABASE_NAME in more than one letter case",
+        ),
+        (
+            {},
+            {"ENV": "prod", "env": "local"},
+            _ENV_FILE,
+            ".env sets ENV in more than one letter case",
+        ),
+        (
+            {},
+            {},
+            {**_ENV_FILE, "database_name": "elsewhere.internal"},
+            "the --env file sets DATABASE_NAME in more than one letter case",
+        ),
+        (
+            {"ENV": "local", "env": ""},
+            {},
+            _without("ENV"),
+            "the process environment sets ENV in more than one letter case",
+        ),
+    ],
+)
+def test_no_demo_admin_without_a_clearly_stated_target(
+    checkout: Path,
+    process: dict[str, str],
+    dotenv: dict[str, str],
+    env_file: dict[str, str],
+    reason: str,
+):
+    strict = _STRICT_ENV if env_file.get("ENV") == "prod" else {}
+    _write(checkout / "_env" / "demo.env", {**strict, **env_file})
+    _write(checkout / ".env", dotenv)
+
+    done = _seed(checkout, **process)
+
+    assert done.returncode == 2, done.stderr[-2000:]
+    assert "Refusing to seed a demo admin: " in done.stderr
+    assert reason in done.stderr
+    assert "elsewhere.internal" not in done.stdout + done.stderr
+    assert not (checkout / "demo.db").exists()
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("stated_in", ["the --env file", "the process"])
+def test_a_clearly_stated_target_gets_the_demo_admin(checkout: Path, stated_in: str):
+    process: dict[str, str] = _ENV_FILE
+    if stated_in == "the --env file":
+        _write(checkout / "_env" / "demo.env", _ENV_FILE)
+        # The file states every one of these itself, so they decide nothing.
+        process = {"ENV": "dev", "DATABASE_NAME": "elsewhere.db"}
+    migrated = _run(checkout, "-m", "alembic", "upgrade", "head", **_ENV_FILE)
+    assert migrated.returncode == 0, migrated.stderr[-2000:]
+
+    done = _seed(checkout, **process)
+
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "Demo admin 'demoadmin' created" in done.stdout
+    assert not (checkout / "elsewhere.db").exists()

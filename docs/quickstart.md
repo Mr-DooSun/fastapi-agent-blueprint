@@ -52,7 +52,8 @@ The admin step is not decoration. `/v1/user*` is gated on `require_admin`
 against the **admin** realm (#199/#218), which the customer token cannot
 satisfy — and neither can the quickstart bootstrap admin, which is setup-only.
 [`scripts/seed_demo_admin.py`](../scripts/seed_demo_admin.py) creates one real
-admin the way the NiceGUI setup wizard would; it refuses to run in `stg`/`prod`.
+admin the way the NiceGUI setup wizard would; it refuses to run in `stg`/`prod`,
+and when `ENV` or the database it would write to is not stated clearly.
 
 Raw script: [`scripts/demo.sh`](../scripts/demo.sh).
 
