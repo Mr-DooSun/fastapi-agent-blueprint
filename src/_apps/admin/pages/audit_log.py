@@ -12,7 +12,7 @@ audit log is not an event we want to write into the audit log (self-loop).
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from nicegui import ui
@@ -40,6 +40,8 @@ from src._core.infrastructure.admin.theme import AdminClasses
 page_configs: list[BaseAdminPage] = []
 
 _PAGE_SIZE = 50
+_LOAD_FAILED = "Could not load the audit log. Press Apply to try again."
+_INVALID_DATE = "Invalid date. Use e.g. 2026-12-31 or 2026-12-31T23:59:59+09:00"
 
 
 @ui.page("/admin/audit-log")
@@ -81,10 +83,26 @@ async def audit_log_page() -> None:
             until_input = c.text_field("Until (ISO)").classes(date_width)
         apply_btn = ui.button("Apply", on_click=lambda: _apply()).props("color=primary")
 
+    # Stays until a load succeeds; a notice alone would fade and leave no trace.
+    load_error = ui.label(_LOAD_FAILED).classes("text-negative")
+    load_error.set_visibility(False)
     grid_container = ui.column().classes("w-full")
     pagination_container = ui.column().classes("w-full")
 
-    def _build_filter() -> AuditLogFilter:
+    for date_input in (since_input, until_input):
+        date_input.on_value_change(lambda e: setattr(e.sender, "error", None))
+
+    def _build_filter() -> AuditLogFilter | None:
+        """The filter as typed, or ``None`` after marking each invalid date."""
+        dates: list[datetime | None] = []
+        for date_input in (since_input, until_input):
+            try:
+                dates.append(_parse_iso(date_input.value))
+            except ValueError:
+                date_input.error = _INVALID_DATE
+        if len(dates) < 2:
+            return None
+        since, until = dates
         actions = tuple(AdminAction(a) for a in (action_select.value or []))
         domains = tuple(
             d.strip() for d in (domain_input.value or "").split(",") if d.strip()
@@ -94,14 +112,14 @@ async def audit_log_page() -> None:
             actions=actions,
             domains=domains,
             result=AuditResult(result_toggle.value) if result_toggle.value else None,
-            since=_parse_iso(since_input.value),
-            until=_parse_iso(until_input.value),
+            since=since,
+            until=until,
         )
 
     # The filter, page number, total and table always describe the same load: the
     # last one that succeeded. The filter changes only through Apply, so paging
     # does not pick up what has been typed since.
-    state["filter"] = _build_filter()
+    state["filter"] = AuditLogFilter()
     loading = False
 
     async def _load(filter_vo: AuditLogFilter, page: int) -> None:
@@ -114,24 +132,39 @@ async def audit_log_page() -> None:
         for element in pagination_container.descendants():
             if isinstance(element, ui.button):
                 element.disable()
+        drawing = False
         try:
             async with button_loading(apply_btn):
                 repo = get_audit_repository()
                 rows, total = await repo.list_filtered(
                     filter_vo, page=page, page_size=_PAGE_SIZE
                 )
-        except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
-            await AdminErrorHandler.handle(exc, context="audit_log")
-        else:
-            state.update(filter=filter_vo, page=page, total=total)
+                # Entries can be removed between two loads. Show the last page
+                # there is rather than an empty one past it.
+                if page > _max_page(total):
+                    page = _max_page(total)
+                    rows, total = await repo.list_filtered(
+                        filter_vo, page=page, page_size=_PAGE_SIZE
+                    )
+            drawing = True
             grid_container.clear()
             with grid_container:
                 ui.label(f"Total: {total}").classes("text-caption")
+                ui.label(_describe_filter(filter_vo)).classes(
+                    "text-caption wrap-anywhere"
+                )
                 _render_grid(rows, _show_detail)
+        except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
+            if drawing:
+                grid_container.clear()
+            load_error.set_visibility(True)
+            await AdminErrorHandler.handle(exc, context="audit_log")
+        else:
+            state.update(filter=filter_vo, page=page, total=total)
+            load_error.set_visibility(False)
         finally:
             loading = False
-        # Not reached when the load is cancelled: NiceGUI cancels a page that is
-        # not built in time and deletes its client, so nothing may be drawn then.
+        # Not reached when the load is cancelled, so nothing is drawn then.
         _draw_pagination()
 
     def _draw_pagination() -> None:
@@ -145,7 +178,9 @@ async def audit_log_page() -> None:
             )
 
     async def _apply() -> None:
-        await _load(_build_filter(), 1)
+        filter_vo = _build_filter()
+        if filter_vo is not None:
+            await _load(filter_vo, 1)
 
     async def _go_prev() -> None:
         if state["page"] > 1:
@@ -155,15 +190,35 @@ async def audit_log_page() -> None:
         if state["page"] < _max_page(state["total"]):
             await _load(state["filter"], state["page"] + 1)
 
-    async def _show_detail(audit_id: int) -> None:
-        repo = get_audit_repository()
-        dto = await repo.get_by_id(audit_id)
-        if dto is None:
-            ui.notify("Audit entry not found", type="warning")
-            return
-        _open_detail_dialog(dto)
+    detail_loading = False
+    detail_dialog: ui.dialog | None = None
 
+    async def _show_detail(audit_id: int) -> None:
+        nonlocal detail_loading, detail_dialog
+        # A double-click is two row clicks: one detail at a time.
+        if detail_loading or (detail_dialog is not None and detail_dialog.value):
+            return
+        detail_loading = True
+        try:
+            repo = get_audit_repository()
+            dto = await repo.get_by_id(audit_id)
+            if dto is None:
+                ui.notify("Audit entry not found", type="warning")
+                return
+            detail_dialog = _open_detail_dialog(dto)
+        except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
+            await AdminErrorHandler.handle(exc, context="audit_log_detail")
+        finally:
+            detail_loading = False
+
+    # The page is sent before the first load: a page not built within 3 seconds
+    # is cancelled and reloaded, which would start the same slow query again.
+    with ui.row().classes("items-center q-gutter-sm") as first_load:
+        ui.spinner()
+        ui.label("Loading audit log...")
+    await ui.context.client.connected()
     await _load(state["filter"], state["page"])
+    first_load.delete()
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -174,14 +229,37 @@ def _max_page(total: int) -> int:
 
 
 def _parse_iso(value: str | None) -> datetime | None:
-    """Best-effort ISO-8601 parse; returns ``None`` on invalid / empty input."""
+    """An ISO-8601 value in UTC, ``None`` when empty. Raises ``ValueError``.
+
+    A value without a zone is taken as UTC.
+    """
     if not value:
         return None
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        return parsed
     try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        ui.notify(f"Invalid date format: {value}", type="warning")
-        return None
+        return parsed.astimezone(UTC)
+    except OverflowError as exc:  # e.g. year 1 with a positive offset
+        raise ValueError(value) from exc
+
+
+def _describe_filter(filter_vo: AuditLogFilter) -> str:
+    """The applied filter, as the line above the table states it."""
+    parts = []
+    if filter_vo.username_like:
+        parts.append(f'username contains "{filter_vo.username_like}"')
+    if filter_vo.actions:
+        parts.append("action " + ", ".join(a.value for a in filter_vo.actions))
+    if filter_vo.domains:
+        parts.append("domain " + ", ".join(filter_vo.domains))
+    if filter_vo.result is not None:
+        parts.append(f"result {filter_vo.result.value}")
+    if filter_vo.since is not None:
+        parts.append(f"since {format_timestamp(filter_vo.since)} UTC")
+    if filter_vo.until is not None:
+        parts.append(f"before {format_timestamp(filter_vo.until)} UTC")
+    return "Showing: " + ("; ".join(parts) or "all entries")
 
 
 def _label(value: AdminAction | AuditResult | str) -> str:
@@ -244,7 +322,7 @@ def _render_grid(
     )
 
 
-def _open_detail_dialog(dto: AuditLogRecordDTO) -> None:
+def _open_detail_dialog(dto: AuditLogRecordDTO) -> ui.dialog:
     with c.action_dialog(
         f"#{dto.id} · {_label(dto.action)} · {_label(dto.result)}",
         width="800px",
@@ -273,6 +351,7 @@ def _open_detail_dialog(dto: AuditLogRecordDTO) -> None:
             _render_state("Before", dto.before_state)
             _render_state("After", dto.after_state)
         ui.button("Close", on_click=dlg.close).props("color=primary").classes("q-mt-md")
+    return dlg
 
 
 def _render_state(title: str, value: dict | None) -> None:
