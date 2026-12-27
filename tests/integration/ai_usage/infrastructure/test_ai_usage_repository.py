@@ -8,6 +8,7 @@ import pytest
 
 from src._core.application.usage_tracker import track_agent_usage
 from src.ai_usage.domain.services.ai_usage_service import AiUsageService
+from src.ai_usage.infrastructure.database.models.ai_usage_model import AiUsageModel
 from src.ai_usage.infrastructure.repositories.ai_usage_repository import (
     AiUsageRepository,
 )
@@ -224,3 +225,51 @@ async def test_calls_of_a_request_keep_the_latest_and_count_them_all(test_db):
     # The oldest row is cut first. Here that is a child, so no call loses its parent.
     assert shape(cut) == [first_run[0], first_run[2], *second_run]
     assert whole.total_calls == cut.total_calls == 6
+
+
+async def test_concurrent_writes_store_every_call_once(test_db):
+    repo = AiUsageRepository(database=test_db)
+    call_ids = [f"concurrent-{number % 40}" for number in range(50)]
+
+    await asyncio.gather(
+        *(
+            repo.insert_usage_once(
+                entity=make_create_ai_usage_request(
+                    call_id=call_id, org_id="concurrent-org"
+                )
+            )
+            for call_id in call_ids
+        )
+    )
+
+    datas, total = await repo.select_usage_logs(
+        page=1, page_size=100, org_id="concurrent-org"
+    )
+    assert total == 40
+    assert {data.call_id for data in datas} == set(call_ids)
+
+
+async def test_a_stalled_insert_does_not_hold_up_another_call(test_db):
+    """The stalled one waits for a transaction that holds the same ``call_id`` (#508)."""
+    if test_db.async_engine.dialect.name == "sqlite":
+        pytest.skip("SQLite takes one writer at a time")
+    repo = AiUsageRepository(database=test_db)
+    request = make_create_ai_usage_request(call_id="stalled")
+
+    async with test_db.async_session_factory() as blocker:
+        blocker.add(AiUsageModel(**request.model_dump(exclude_none=True)))
+        await blocker.flush()
+        stalled = asyncio.create_task(repo.insert_usage_once(entity=request))
+        await asyncio.sleep(0.2)
+        assert not stalled.done()
+
+        unrelated = await asyncio.wait_for(
+            repo.insert_usage_once(
+                entity=make_create_ai_usage_request(call_id="unrelated")
+            ),
+            timeout=5,
+        )
+        assert unrelated.call_id == "unrelated"
+
+        await blocker.rollback()
+    assert (await asyncio.wait_for(stalled, 5)).call_id == "stalled"
