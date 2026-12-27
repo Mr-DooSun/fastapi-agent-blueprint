@@ -193,6 +193,11 @@ dev = [
     "pytest-cov>=5.0.0",
     "ruff>=0.15.7",
 ]
+# The admin grid tests in tests/browser/. Chromium is a separate download:
+# `uv run playwright install chromium`.
+browser = [
+    "playwright>=1.66.1",
+]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
