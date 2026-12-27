@@ -8,6 +8,11 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 ADMIN_SESSION_ROLE = "admin"
 
 
+def is_permission_list(value: object) -> bool:
+    """Whether a stored ``permissions`` value has the shape the app writes."""
+    return isinstance(value, list) and all(isinstance(key, str) for key in value)
+
+
 class AdminIdentityDTO(BaseModel):
     id: int = Field(..., description="Admin identity unique identifier")
     username: str = Field(..., description="Username")
@@ -20,9 +25,17 @@ class AdminIdentityDTO(BaseModel):
 
     @field_validator("permissions", mode="before")
     @classmethod
-    def _coerce_null_permissions(cls, v: object) -> object:
-        return [] if v is None else v
+    def _read_unusable_permissions_as_none_granted(cls, v: object) -> object:
+        """NULL and a malformed value (a manual fix, an import) grant nothing.
 
+        Refusing the row instead would hide every other account with it (#516).
+        ``permissions_malformed`` tells the two apart.
+        """
+        return v if is_permission_list(v) else []
+
+    permissions_malformed: bool = Field(
+        default=False, description="Stored permissions are not a list of strings"
+    )
     password_temporary: bool = Field(
         default=False, description="Must change password on next login"
     )

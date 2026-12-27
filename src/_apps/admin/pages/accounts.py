@@ -166,10 +166,17 @@ def _render_admin_list(
                         flags.append("temp-pw")
                     if flags:
                         ui.label(", ".join(flags)).classes("text-caption text-warning")
-                    perms_text = (
-                        ", ".join(map(_permission_label, admin.permissions)) or "(none)"
-                    )
-                    ui.label("Permissions: " + perms_text).classes("text-caption")
+                    if admin.permissions_malformed:
+                        ui.label(
+                            "Permissions could not be read. Edit and save to set "
+                            "them again."
+                        ).classes("text-caption text-negative")
+                    else:
+                        perms_text = (
+                            ", ".join(map(_permission_label, admin.permissions))
+                            or "(none)"
+                        )
+                        ui.label("Permissions: " + perms_text).classes("text-caption")
 
                 with ui.row().classes("q-gutter-sm"):
                     # ── Edit permissions button ──

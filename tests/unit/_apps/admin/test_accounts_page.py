@@ -76,6 +76,33 @@ async def test_permissions_read_as_names_and_unknown_keys_as_stored(rendered):
     ]
 
 
+@pytest.mark.usefixtures("rendered")  # for the page's stubs
+async def test_an_account_with_unreadable_permissions_is_listed_and_marked():
+    ops = (await _UseCase().list_admin_accounts())[0]
+    broken = ops.model_copy(
+        update={
+            "username": "broken",
+            "permissions": [],
+            "permissions_malformed": True,
+        }
+    )
+
+    async def nothing() -> None:
+        return None
+
+    with Client(Page("/_malformed_test")) as client:
+        accounts._render_admin_list([broken, ops], 1, _KEYS, nothing)  # noqa: SLF001
+    elements = list(client.elements.values())
+    texts = [e.text for e in elements if isinstance(e, ui.label)]
+    edits = [e for e in elements if e.props.get("icon") == "edit"]
+
+    marked = "Permissions could not be read. Edit and save to set them again."
+    assert texts.index("broken") < texts.index(marked) < texts.index("ops")
+    assert texts.count(marked) == 1
+    assert "Permissions: AI Usage, Audit Log, gone_key" in texts
+    assert len(edits) == 2
+
+
 async def test_create_form_comes_before_the_account_list(rendered):
     form = next(i for i, e in enumerate(rendered) if isinstance(e, ui.expansion))
     card = next(i for i, e in enumerate(rendered) if isinstance(e, ui.card))

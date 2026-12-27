@@ -3,10 +3,14 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel
+from sqlalchemy import update
 
 from src._apps.server.app import app
 from src._core.common.security import hash_password
 from src.admin_identity.domain.dtos.admin_identity_dto import CreateAdminAccountDTO
+from src.admin_identity.infrastructure.database.models.admin_identity_model import (
+    AdminIdentityModel,
+)
 
 
 class _BootstrapSeed(BaseModel):
@@ -107,6 +111,28 @@ async def test_admin_login_rejects_wrong_password():
 
     assert resp.status_code == 401
     assert resp.json()["errorCode"] == "INVALID_CREDENTIALS"
+
+
+@pytest.mark.asyncio
+async def test_admin_login_with_malformed_permissions_grants_none(test_db):
+    """The stored value used to fail the login itself with a 500 (#516)."""
+    admin_id = await _seed_real_admin("brokenperms", "RealAdminPass123")
+    async with test_db.session() as session:
+        await session.execute(
+            update(AdminIdentityModel)
+            .where(AdminIdentityModel.id == admin_id)
+            .values(permissions={"user": True})
+        )
+        await session.commit()
+
+    async with _client() as client:
+        resp = await client.post(
+            "/v1/admin/login",
+            json={"username": "brokenperms", "password": "RealAdminPass123"},
+        )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["data"]["admin"]["permissions"] == []
 
 
 @pytest.mark.asyncio
