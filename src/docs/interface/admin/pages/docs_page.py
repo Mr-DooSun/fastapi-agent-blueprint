@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+
 from nicegui import ui
 
+from src._core.domain.dtos.rag import QueryAnswerDTO
 from src._core.infrastructure.admin.auth import require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import (
@@ -50,6 +53,16 @@ async def docs_query_page() -> None:
     )
 
     asking = False
+    query: asyncio.Task[tuple[QueryAnswerDTO, int]] | None = None
+
+    def _cancel_query() -> None:
+        if query is not None:
+            query.cancel()
+
+    # A reloaded or closed page has nobody to read the answer, and a real model
+    # goes on using tokens. NiceGUI deletes the client only once the browser has
+    # not come back, so a short network drop cancels nothing.
+    ui.context.client.on_delete(_cancel_query)
 
     async def _run_query() -> None:
         # A second click can be on its way before the browser learns that the
@@ -64,25 +77,45 @@ async def docs_query_page() -> None:
             asking = False
 
     async def _ask() -> None:
+        nonlocal query
         question = (question_input.value or "").strip()
         if not question:
             ui.notify("Question is required", type="warning")
             return
-        # The card only ever shows the answer to the question asked last, so an
-        # earlier one goes now and stays gone if this question fails.
+        # The card only ever shows the question asked last, so an earlier one goes
+        # now.
         answer_card.clear()
         answer_card.classes(add=AdminClasses.HIDDEN)
         async with button_loading(ask_btn):
             try:
                 service = docs_admin_page._get_extra_service("query")
-                answer, retrieved_count = await service.answer_question(
-                    question=question, top_k=int(top_k_input.value or 5)
+                query = asyncio.create_task(
+                    service.answer_question(
+                        question=question, top_k=int(top_k_input.value or 5)
+                    )
                 )
+                answer, retrieved_count = await query
             except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
+                # Logged first: with the page gone, writing to it raises.
                 await AdminErrorHandler.handle(exc, context="docs_query")
+                _show_result_heading(question)
+                with answer_card:
+                    ui.label(AdminErrorHandler.user_message(exc)).classes(
+                        "text-negative"
+                    )
                 return
 
+        _show_result_heading(question)
+        _show_answer(answer, retrieved_count)
+
+    def _show_result_heading(question: str) -> None:
         answer_card.classes(remove=AdminClasses.HIDDEN)
+        with answer_card:
+            ui.label(f"Question: {question}").classes(
+                f"text-weight-medium {AdminClasses.PRE} wrap-anywhere"
+            )
+
+    def _show_answer(answer: QueryAnswerDTO, retrieved_count: int) -> None:
         with answer_card:
             ui.label("Answer").classes("text-subtitle1 text-weight-bold")
             # Answers, titles and excerpts carry ingested text. It may break
