@@ -16,6 +16,7 @@ import asyncio
 import time
 import uuid
 
+import bcrypt
 import pytest
 
 from src._core.common import security
@@ -88,6 +89,11 @@ class TestPasswordHelperIsAwaitable:
         )
 
 
+def _cost(digest: str) -> int:
+    """The cost factor in ``$2b$<cost>$...``."""
+    return int(digest.split("$")[2])
+
+
 class TestConstantWorkOnTheMissPath:
     """`verify_or_dummy` must pay the bcrypt cost even with no stored digest.
 
@@ -96,22 +102,28 @@ class TestConstantWorkOnTheMissPath:
     wrong password. That difference is remotely measurable and enumerates accounts.
     """
 
-    async def test_absent_principal_still_costs_a_verification(self):
-        digest = await security.hash_password_async(uuid.uuid4().hex)
+    async def test_absent_principal_still_costs_a_verification(self, monkeypatch):
+        """Counted, not timed: a clock also measures whatever else the machine does."""
+        checked: list[str] = []
+        real_checkpw = bcrypt.checkpw
 
-        async def timed(stored: str | None) -> float:
-            started = time.perf_counter()
-            await security.verify_or_dummy("guess", stored)
-            return (time.perf_counter() - started) * 1000
+        def recording_checkpw(password: bytes, digest: bytes) -> bool:
+            checked.append(digest.decode())
+            return real_checkpw(password, digest)
 
-        absent = min([await timed(None) for _ in range(3)])
-        present = min([await timed(digest) for _ in range(3)])
+        monkeypatch.setattr(security.bcrypt, "checkpw", recording_checkpw)
+        stored = security.hash_password(uuid.uuid4().hex)
 
-        # Both paths run one bcrypt operation, so the gap must be a small
-        # fraction of the ~220 ms a skipped verification would save.
-        assert abs(present - absent) < present * 0.5, (
-            f"timing side channel: absent={absent:.1f} ms present={present:.1f} ms"
-        )
+        await security.verify_or_dummy("guess", stored)
+        present = list(checked)
+        checked.clear()
+        await security.verify_or_dummy("guess", None)
+        absent = list(checked)
+
+        assert present == [stored]
+        assert len(absent) == 1, "no verification ran for an absent principal"
+        # One check is only as slow as the digest it runs against.
+        assert _cost(absent[0]) == _cost(stored)
 
     async def test_absent_principal_returns_false(self):
         assert await security.verify_or_dummy("anything", None) is False
