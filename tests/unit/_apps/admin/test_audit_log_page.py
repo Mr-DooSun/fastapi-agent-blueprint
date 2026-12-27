@@ -642,3 +642,32 @@ async def test_the_filter_line_keeps_a_fraction_of_a_second(monkeypatch, value, 
     await screen.press("Apply")
 
     assert f"Showing: before {shown} UTC" in _texts(screen.client)
+
+
+@pytest.mark.parametrize(
+    ("label", "value"),
+    [
+        ("Username contains", "a" * 256),
+        ("Username contains", "ki\x00m"),
+        ("Domain (comma-sep)", "auth, \ud800"),
+    ],
+)
+async def test_a_term_that_cannot_be_searched_runs_no_search(monkeypatch, label, value):
+    repository = _Recorder()
+    screen, _ = await _open_screen(monkeypatch, repository)
+    before = screen.shown()
+    repository.loads.clear()
+    field = _field(screen, label)
+
+    field.set_value(value)
+    await screen.press("Apply")
+
+    assert repository.loads == []
+    assert screen.shown() == before
+    assert field.error is not None and field.error.startswith("Search term ")
+    assert field.value == value
+
+    field.set_value("auth")
+    assert field.error is None
+    await screen.press("Apply")
+    assert len(repository.loads) == 1

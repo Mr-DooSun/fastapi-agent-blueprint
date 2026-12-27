@@ -16,6 +16,10 @@ BUSINESS_VALIDATION_ERROR = "BUSINESS_VALIDATION_ERROR"
 # adopter code that does not. Do not delete on a reference count alone (#331).
 BUSINESS_CONFLICT = "BUSINESS_CONFLICT"
 
+INVALID_SEARCH_TERM = "INVALID_SEARCH_TERM"
+# The widest text column that is searched holds as much.
+MAX_SEARCH_TERM_LENGTH = 255
+
 
 class ValidationErrorDetail(BaseModel):
     field: str
@@ -226,3 +230,17 @@ def _coerce_error(
     if isinstance(error, ValidationErrorDetail):
         return error
     return ValidationErrorDetail.model_validate(error)
+
+
+def search_term_problem(term: str) -> str | None:
+    """Why ``term`` cannot be searched for, or ``None`` when it can.
+
+    A database fails on these, or answers something else than was asked: SQLite
+    reads a NUL as the end of the pattern, so it matches every row.
+    """
+    if len(term) > MAX_SEARCH_TERM_LENGTH:
+        return f"Search term is too long (max {MAX_SEARCH_TERM_LENGTH} characters)"
+    # A lone surrogate has no UTF-8 form.
+    if any(char == "\x00" or "\ud800" <= char <= "\udfff" for char in term):
+        return "Search term has characters that cannot be searched"
+    return None
