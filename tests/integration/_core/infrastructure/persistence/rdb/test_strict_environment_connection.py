@@ -1,10 +1,8 @@
 """Connect to a real server with the settings of stg and prod.
 
-Runs against PostgreSQL in the CI ``postgresql`` job, and against MySQL with
-``TEST_DB_ENGINE=mysql``. SQLite has no connection options.
+Runs against PostgreSQL and MySQL in their legs of the CI ``test`` matrix. SQLite has no connection options.
 """
 
-import os
 from collections.abc import AsyncGenerator
 
 import pytest
@@ -13,8 +11,7 @@ from sqlalchemy import text
 
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.database import Database
-
-ENGINE = os.environ.get("TEST_DB_ENGINE", "sqlite").lower()
+from tests.db_server import ENGINE, login_options
 
 pytestmark = pytest.mark.skipif(ENGINE == "sqlite", reason="needs a database server")
 
@@ -22,12 +19,7 @@ pytestmark = pytest.mark.skipif(ENGINE == "sqlite", reason="needs a database ser
 @pytest_asyncio.fixture(params=["stg", "prod"])
 async def database(request) -> AsyncGenerator[Database, None]:
     db = Database(
-        database_engine=ENGINE,
-        database_user=os.environ.get("TEST_DB_USER", "postgres"),
-        database_password=os.environ.get("TEST_DB_PASSWORD", "postgres"),
-        database_host=os.environ.get("TEST_DB_HOST", "localhost"),
-        database_port=int(os.environ.get("TEST_DB_PORT", "5432")),
-        database_name=os.environ.get("TEST_DB_NAME", "postgres"),
+        **login_options(),
         config=DatabaseConfig.from_env(request.param, ENGINE),
     )
     yield db

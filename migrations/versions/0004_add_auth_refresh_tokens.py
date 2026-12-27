@@ -45,5 +45,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_refresh_token_user_expires", table_name="refresh_token")
+    # MySQL refuses to drop an index that a foreign key uses. Dropping the table
+    # removes both.
+    if op.get_context().dialect.name != "mysql":
+        op.drop_index("ix_refresh_token_user_expires", table_name="refresh_token")
     op.drop_table("refresh_token")

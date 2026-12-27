@@ -10,6 +10,7 @@ import structlog
 from migrations.env_utils import load_models
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.database import Base, Database
+from tests.db_server import ENGINE, server_options
 
 # Redirect every harness hook this session spawns away from the operator's live
 # state (#407).
@@ -95,20 +96,13 @@ def _build_test_database() -> Database:
     Default: SQLite in-memory — no external infra, fast, CI-friendly.
     ``TEST_DB_ENGINE=postgresql``: connect to the local docker PostgreSQL
     (see ``docker-compose.local.yml``). Use ``make test-pg`` for this path.
+    ``TEST_DB_ENGINE=mysql``: connect to the MySQL server in ``TEST_DB_*``.
+    ``TEST_DB_NAME`` is required there, because this fixture drops tables.
     """
-    engine = os.environ.get("TEST_DB_ENGINE", "sqlite").lower()
     config = DatabaseConfig(echo=False)
 
-    if engine == "postgresql":
-        return Database(
-            database_engine="postgresql",
-            database_user=os.environ.get("TEST_DB_USER", "postgres"),
-            database_password=os.environ.get("TEST_DB_PASSWORD", "postgres"),
-            database_host=os.environ.get("TEST_DB_HOST", "localhost"),
-            database_port=int(os.environ.get("TEST_DB_PORT", "5432")),
-            database_name=os.environ.get("TEST_DB_NAME", "postgres"),
-            config=config,
-        )
+    if ENGINE != "sqlite":
+        return Database(**server_options(), config=config)
 
     return Database(
         database_engine="sqlite",

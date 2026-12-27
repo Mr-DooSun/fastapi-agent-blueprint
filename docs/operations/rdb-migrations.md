@@ -57,6 +57,32 @@ uv run python tools/migrate_legacy_revision_ids.py --env local
 The script only replaces the three known ids, is idempotent, and is a no-op on
 a current or fresh database.
 
+## MySQL Database Stuck at `0005_add_user_role`
+
+From v0.7.0 to v0.13.0, `alembic upgrade head` failed on MySQL in
+`0006_user_admin_permissions`. MySQL keeps the statements that ran before an error, so the
+database has the new columns of 0006 while `alembic_version` still says 0005, and another
+upgrade fails with `Duplicate column name 'password_temporary'`.
+
+If the database holds nothing you need, drop it, create it again and run
+`uv run alembic upgrade head`. Otherwise make a backup, remove the three columns, which
+are still empty, and upgrade:
+
+```sql
+ALTER TABLE user
+  DROP COLUMN password_temporary,
+  DROP COLUMN is_bootstrap_admin,
+  DROP COLUMN permissions;
+```
+
+Every MySQL database that v0.13.0 or an older release created also keeps the short type
+for document texts, which ends at 64 KB. That includes each one repaired as above. Change
+it once, after the upgrade:
+
+```sql
+ALTER TABLE document MODIFY content LONGTEXT NOT NULL;
+```
+
 ## Zero-Downtime Migrations
 
 > Background: [ADR 056](../history/056-zero-downtime-migration-safety.md).

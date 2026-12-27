@@ -53,14 +53,14 @@ jobs:
     # run of the postgres leg found a foreign key the SQLite leg cannot see
     # (#348).
     #
-    # MySQL is deliberately absent: whether it joins is coupled to the open
-    # cluster D decision in #325.
+    # MySQL joined in #503: it was listed as supported while its migrations
+    # did not run to the end.
     name: test (fixture db ${{ matrix.engine }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        engine: [sqlite, postgresql]
+        engine: [sqlite, postgresql, mysql]
     services:
       dynamodb-local:
         image: amazon/dynamodb-local:latest
@@ -100,6 +100,24 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --group dev --extra admin --extra aws --extra mcp --extra pydantic-ai --extra pydantic-ai-duckduckgo --extra otel --extra sqs --extra rabbitmq
 
+      # In a step, not under `services:`, so the other legs do not start it.
+      - name: Start MySQL
+        if: matrix.engine == 'mysql'
+        run: |
+          docker run -d --name mysql -p 3306:3306 \
+            -e MYSQL_ROOT_PASSWORD=mysql -e MYSQL_DATABASE=app \
+            mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea
+          # Over TCP: the temporary server of the first start listens on the socket only.
+          for _ in $(seq 1 60); do
+            if docker exec mysql mysql -h127.0.0.1 -uroot -pmysql -e 'select 1' app >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::MySQL did not become ready within 60s"
+          docker logs mysql
+          exit 1
+
       - name: Run tests
         env:
           ENV: local
@@ -120,11 +138,11 @@ jobs:
           # then re-point at test_db anyway. The job name says "fixture db" for
           # exactly this reason — the sqlite leg is not an all-SQLite run.
           TEST_DB_ENGINE: ${{ matrix.engine }}
-          TEST_DB_USER: postgres
-          TEST_DB_PASSWORD: postgres
+          TEST_DB_USER: ${{ matrix.engine == 'mysql' && 'root' || 'postgres' }}
+          TEST_DB_PASSWORD: ${{ matrix.engine == 'mysql' && 'mysql' || 'postgres' }}
           TEST_DB_HOST: 127.0.0.1
-          TEST_DB_PORT: "5432"
-          TEST_DB_NAME: postgres
+          TEST_DB_PORT: ${{ matrix.engine == 'mysql' && '3306' || '5432' }}
+          TEST_DB_NAME: ${{ matrix.engine == 'mysql' && 'app' || 'postgres' }}
         run: uv run pytest tests/ -v --tb=short
 
   # Minimal-install boot regression: confirm the app boots and serves /api/health
