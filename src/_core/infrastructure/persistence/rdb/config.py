@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -26,7 +27,6 @@ _PG_STRICT_CONNECT_ARGS: dict[str, Any] = {
     "server_settings": {
         "statement_timeout": "30000",
         "idle_in_transaction_session_timeout": "300000",
-        "application_name": "server_api",
     },
 }
 
@@ -42,14 +42,16 @@ _MYSQL_STRICT_CONNECT_ARGS: dict[str, Any] = {
 }
 
 
-def _build_connect_args(engine: str, env: str) -> dict[str, Any]:
+def _build_connect_args(engine: str, env: str, application_name: str) -> dict[str, Any]:
     """Build engine-specific connect_args for production-like environments."""
     if env not in ("stg", "prod"):
         return {}
     if engine == "postgresql":
-        return dict(_PG_STRICT_CONNECT_ARGS)
+        args = deepcopy(_PG_STRICT_CONNECT_ARGS)
+        args["server_settings"]["application_name"] = application_name
+        return args
     if engine == "mysql":
-        return dict(_MYSQL_STRICT_CONNECT_ARGS)
+        return {**_MYSQL_STRICT_CONNECT_ARGS, "program_name": application_name}
     return {}
 
 
@@ -73,14 +75,17 @@ class DatabaseConfig(BaseModel):
         max_overflow: int | None = None,
         pool_recycle: int | None = None,
         echo: bool | None = None,
+        application_name: str = "server_api",
     ) -> "DatabaseConfig":
         """Create configuration based on environment and engine.
 
         Environment profiles provide sensible defaults.
         Explicit keyword arguments override profile values.
+        ``application_name`` tells the database which process a session is from:
+        ``pg_stat_activity`` on PostgreSQL, ``session_connect_attrs`` on MySQL.
         """
         profile = _ENV_PROFILES.get(env, _ENV_PROFILES["local"])
-        connect_args = _build_connect_args(engine, env)
+        connect_args = _build_connect_args(engine, env, application_name)
 
         config = {
             "pool_recycle": 3600,

@@ -63,3 +63,18 @@ async def test_mysql_applies_the_session_limits(database: Database):
         )
 
     assert tuple(row.one()) == (30000, 30, 30)
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(ENGINE != "mysql", reason="MySQL settings")
+async def test_mysql_knows_the_process(database: Database):
+    async with database.session() as session:
+        name = await session.execute(
+            text(
+                "SELECT attr_value FROM performance_schema.session_connect_attrs"
+                " WHERE processlist_id = CONNECTION_ID()"
+                " AND attr_name = 'program_name'"
+            )
+        )
+
+    assert name.scalar_one() == "server_api"

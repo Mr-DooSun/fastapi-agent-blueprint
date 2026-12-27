@@ -48,3 +48,16 @@ still takes about 2 seconds on PostgreSQL.
 
 This was measured with a proxy that silently discards all data, not with a real NAT
 gateway or load balancer.
+
+## Which Process a Connection Belongs To
+
+Each process gives its connections a name: `server_api` (the API and the admin pages),
+`worker` or `mcp`. To see them:
+
+```sql
+-- PostgreSQL
+SELECT application_name, state, count(*) FROM pg_stat_activity GROUP BY 1, 2;
+-- MySQL
+SELECT attr_value, count(*) FROM performance_schema.session_connect_attrs
+WHERE attr_name = 'program_name' GROUP BY 1;
+```
