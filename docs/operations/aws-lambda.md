@@ -24,7 +24,7 @@ instance, and it may delete the instance at any time.
 |---|---|
 | REST API, customer login, AI usage ledger | Works. `/v1/...` and `/api/v1/...` both answer |
 | Server-sent events (`streaming_chat` example) | Arrive in one piece. See [Streaming](#streaming) |
-| LLM routes | Work if the answer takes less than 29 seconds. They need the `pydantic-ai` extra and a way to the internet |
+| LLM routes | Work if the answer takes less than 29 seconds. A call cut off there is still billed by the provider, but missing from the usage ledger. They need the `pydantic-ai` extra and a way to the internet |
 | Background tasks (`BROKER_TYPE=inmemory`) | **Do not rely on them.** A task stops with the response and continues only when the same instance gets another request. A large document sent to `POST /v1/docs/documents` can therefore stay without chunks |
 | Document search with the in-memory vector store | **Does not work.** Every instance has its own store. Use `VECTOR_STORE_TYPE=s3vectors`, which needs the `aws` extra and the `S3VECTORS_*` settings |
 | Slack and Discord error alerts | Can arrive late, or never |
@@ -81,9 +81,9 @@ the cost and the number of database connections.
 Use a new image tag every time, and keep this order.
 
 **1. Build and push the image.** Sign Docker in to your ECR repository first.
-`--provenance=false` is required: without it Docker
-creates an image index, which Lambda does not accept. For `arm64`, change both platforms
-and add `Architecture=arm64` to the parameters in step 3.
+`--provenance=false` is required: without it Docker creates an image index, which Lambda
+does not accept. For `arm64`, change both platforms and add `Architecture=arm64` to the
+parameters in step 3.
 
 ```bash
 REPOSITORY=123456789012.dkr.ecr.ap-northeast-2.amazonaws.com/fastapi-agent-blueprint
@@ -98,6 +98,10 @@ docker build --platform linux/amd64 --provenance=false \
 docker push $REPOSITORY:$TAG
 ```
 
+These commands need Docker's default builder. A `docker-container` builder, which
+`docker/setup-buildx-action` creates in CI, cannot see local images: push the first image
+to ECR as well and pass its address as `APP_IMAGE`.
+
 To call an LLM, add `--build-arg EXTRAS="--extra sqs --extra rabbitmq --extra pydantic-ai"`
 to the first build, and the `LLM_*` settings to the template.
 
@@ -109,7 +113,8 @@ built:
 docker run --rm --env-file migration.env $REPOSITORY:$TAG alembic upgrade head
 ```
 
-`migration.env` holds the same `DATABASE_*` values as the function. Keep it out of git.
+`migration.env` holds the same `DATABASE_*` values as the function and
+`PGSSLMODE=require`. Keep it out of git.
 The old version keeps serving requests until step 3 ends, so the migration must work with
 both versions; see [rdb-migrations.md](rdb-migrations.md).
 
@@ -132,8 +137,9 @@ sam deploy \
     AllowOrigins=https://app.example.com
 ```
 
-**4. Check it, then narrow the hosts.** The stack prints `ApiUrl`. Open `$ApiUrl/health`,
-then deploy again with your own address added to the parameters:
+**4. Check it, then narrow the hosts.** The stack prints `ApiUrl`. Open `$ApiUrl/health`
+and `$ApiUrl/health/db`; only the second one needs the database. Then deploy again with
+your own address added to the parameters:
 `AllowedHosts=abc123.execute-api.ap-northeast-2.amazonaws.com`. Until then the
 application accepts any API Gateway address in the region. Separate several hosts or
 origins with commas.
@@ -153,9 +159,13 @@ To go back, deploy the previous tag again. That does not undo a migration.
   [certificate bundle for your region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
   into the image, and set `PGSSLMODE=verify-full` and `PGSSLROOTCERT` to its path. Use the
   same two values for the migrations.
-- **The execution role may write logs and join the VPC**, nothing else. Give it more only
-  for the resources you add.
+- **The execution role has two AWS managed policies**, for writing logs and for joining the
+  VPC. The second one may create and delete network interfaces in the whole account. Add
+  permissions only for the resources you add.
 - **The API is public.** API Gateway does not authenticate anyone; the application does.
+- **The caller's IP address is not logged anywhere.** Turn on
+  [API Gateway access logs](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-logging.html)
+  if you need it.
 
 ## Database connections
 
@@ -190,7 +200,8 @@ An HTTP API cannot stream. To send server-sent events piece by piece you need bo
 1. `AWS_LWA_INVOKE_MODE: response_stream` in the function's environment.
 2. An API Gateway **REST API** whose
    [response transfer mode](https://docs.aws.amazon.com/apigateway/latest/developerguide/response-transfer-mode.html)
-   is `STREAM`. A stream may last 15 minutes, so raise the function's `Timeout` too.
+   is `STREAM`. A stream may last 15 minutes, so raise the function's `Timeout` too. It
+   ends after 5 minutes without data, or 30 seconds on an edge-optimized endpoint.
 
 A Lambda function URL also streams, but
 [not for a function in a VPC](https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html).
@@ -201,6 +212,7 @@ The template contains neither. A stream keeps an instance busy until it ends.
 | What you see | Likely cause |
 |---|---|
 | `400 Invalid host header` | The address is not in `AllowedHosts` |
+| One `400` for `/health` in the log at each start | Normal: the adapter's readiness check uses a local address as host |
 | `404` for every path | A named stage such as `/prod` in the address. Use the `$default` stage |
 | The function does not start | A setting was rejected. The log names it |
 | Requests end after 29 seconds | The database is not reachable (security group, subnet), or a dropped connection |
@@ -239,6 +251,7 @@ Lambda API:
   dropped silently, and TLS with and without certificate checks.
 - The template with `cfn-lint` and `sam validate --lint`, without an AWS account.
 
-Not tested, because it needs an AWS account: whether AWS accepts the template, the real
-start time, the permissions, the VPC, the request limits, the headers API Gateway sends,
-the REST API for streaming, and the cost.
+Not tested, because it needs an AWS account: whether AWS accepts the template (its
+`Conditions` use `Fn::Join`, which `cfn-lint` accepts but the AWS documentation does not
+list there), the real start time, the permissions, the VPC, the request limits, the
+headers API Gateway sends, the REST API for streaming, and the cost.

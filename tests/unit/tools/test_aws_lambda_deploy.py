@@ -22,8 +22,16 @@ from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 
 ROOT = Path(__file__).resolve().parents[3]
 TEMPLATE = ROOT / "deploy/aws-lambda/template.yaml"
-ADAPTER_DOCKERFILE = (ROOT / "deploy/aws-lambda/Dockerfile").read_text(encoding="utf-8")
-APP_DOCKERFILE = (ROOT / "_docker/docker.Dockerfile").read_text(encoding="utf-8")
+
+
+def _instructions(path: str) -> str:
+    """A Dockerfile without its comments, which repeat names and values."""
+    lines = (ROOT / path).read_text(encoding="utf-8").splitlines()
+    return "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+
+
+ADAPTER_DOCKERFILE = _instructions("deploy/aws-lambda/Dockerfile")
+APP_DOCKERFILE = _instructions("_docker/docker.Dockerfile")
 
 # Read by asyncpg and psycopg themselves.
 DRIVER_VARIABLES = {"PGSSLMODE"}
@@ -134,15 +142,18 @@ def test_the_application_starts_with_the_defaults():
     assert settings.allow_origins == []
 
 
-def test_host_and_origin_lists_reach_the_application():
-    settings = _settings(
-        _environment(
-            AllowedHosts=["api.example.com", "abc.example.com"],
-            AllowOrigins=["https://a.example.com", "https://b.example.com"],
-        )
-    )
-    assert settings.allowed_hosts == ["api.example.com", "abc.example.com"]
-    assert settings.allow_origins == ["https://a.example.com", "https://b.example.com"]
+# One list at a time: with both filled in, swapped conditions would go unnoticed.
+def test_the_host_list_reaches_the_application():
+    hosts = ["api.example.com", "abc.example.com"]
+    settings = _settings(_environment(AllowedHosts=hosts))
+    assert (settings.allowed_hosts, settings.allow_origins) == (hosts, [])
+
+
+def test_the_origin_list_reaches_the_application():
+    origins = ["https://a.example.com", "https://b.example.com"]
+    settings = _settings(_environment(AllowOrigins=origins))
+    assert settings.allow_origins == origins
+    assert settings.allowed_hosts == ["*.execute-api.eu-west-1.amazonaws.com"]
 
 
 @pytest.mark.parametrize("name", sorted(SECRET_VARIABLES - {"DATABASE_USER"}))
@@ -191,10 +202,9 @@ def test_the_body_limit_answers_before_lambda_does():
 
 def test_cost_and_time_are_limited():
     resources = _template()["Resources"]
-    api = resources["HttpApi"]["Properties"]
-    assert set(api["DefaultRouteSettings"]) == {
-        "ThrottlingRateLimit",
-        "ThrottlingBurstLimit",
+    assert resources["HttpApi"]["Properties"]["DefaultRouteSettings"] == {
+        "ThrottlingRateLimit": 20,
+        "ThrottlingBurstLimit": 40,
     }
     assert _function()["ReservedConcurrentExecutions"] == 10
     assert _function()["Timeout"] < 30
@@ -202,10 +212,24 @@ def test_cost_and_time_are_limited():
     assert _function()["LoggingConfig"] == {"LogGroup": {"Ref": "ServerLogGroup"}}
 
 
-def test_every_request_reaches_the_application_without_a_stage_prefix():
-    assert "StageName" not in _template()["Resources"]["HttpApi"]["Properties"]
+def test_the_http_api_is_the_only_entry_and_adds_nothing():
+    # A StageName would prefix every path, CORS settings here would replace the
+    # application's own, and a function URL would bypass the request rate limit.
+    template = _template()
+    assert "Globals" not in template
+    assert set(template["Resources"]["HttpApi"]["Properties"]) == {
+        "DefaultRouteSettings"
+    }
+    assert "FunctionUrlConfig" not in _function()
     assert _function()["Events"] == {
         "AnyRequest": {"Type": "HttpApi", "Properties": {"ApiId": {"Ref": "HttpApi"}}}
+    }
+
+
+def test_the_function_runs_in_the_given_vpc():
+    assert _function()["VpcConfig"] == {
+        "SubnetIds": {"Ref": "SubnetIds"},
+        "SecurityGroupIds": {"Ref": "SecurityGroupIds"},
     }
 
 
@@ -225,6 +249,13 @@ def test_the_adapter_is_pinned_by_version_and_digest():
         r"public\.ecr\.aws/awsguru/aws-lambda-adapter:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}",
         images[0],
     )
+
+
+def test_the_adapter_is_copied_to_where_lambda_starts_it():
+    final_stage = ADAPTER_DOCKERFILE.split("FROM ${APP_IMAGE}\n")[1]
+    assert re.findall(r"^COPY .+$", final_stage, re.MULTILINE) == [
+        "COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter"
+    ]
 
 
 def test_the_adapter_calls_the_port_and_path_the_image_serves():
