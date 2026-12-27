@@ -273,8 +273,9 @@ def _start_record(
     cancellation."""
 
     async def write() -> None:
+        limit = asyncio.timeout(_MAX_WRITE_SECONDS)
         try:
-            async with asyncio.timeout(_MAX_WRITE_SECONDS) as limit:
+            async with limit:
                 await capture.record(
                     status=status,
                     error_code=error_code,
