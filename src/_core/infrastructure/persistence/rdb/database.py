@@ -19,6 +19,9 @@ from src._core.infrastructure.persistence.rdb.bound_value_redaction import (
 )
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
+from src._core.infrastructure.persistence.rdb.sqlite_connection import (
+    LockReleasingConnection,
+)
 
 # ---------------------------------------------------------------------------
 # Driver mappings per engine
@@ -119,16 +122,25 @@ def _engine_kwargs(
 
     With ``echo`` off, SQLAlchemy also leaves the parameters out of its
     error messages. With ``echo`` on they are in the log anyway.
+
+    The async SQLite engine gets its own connection class, because only there can
+    a statement be cancelled: see ``LockReleasingConnection``.
     """
     exclude: set[str] = {"echo"}
     if exclude_connect_args:
         exclude.add("connect_args")
     if engine == "sqlite":
         exclude.update(_SQLITE_EXCLUDED_POOL_KEYS)
-    return {
+    kwargs = {
         **config.model_dump(exclude=exclude),
         "hide_parameters": not config.echo,
     }
+    if engine == "sqlite" and not exclude_connect_args:
+        kwargs["connect_args"] = {
+            **config.connect_args,
+            "factory": LockReleasingConnection,
+        }
+    return kwargs
 
 
 class Base(DeclarativeBase):
