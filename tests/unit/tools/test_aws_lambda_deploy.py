@@ -1,0 +1,240 @@
+"""The reference AWS Lambda deployment must fit the application it starts (#6).
+
+`cfn-lint` accepts a misspelled environment variable, and the application ignores an
+unknown one, so a typo in the template would silently drop a setting. Nothing here
+proves that AWS accepts the template.
+"""
+
+import json
+import os
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+from unittest.mock import patch
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from src._core.config import Settings
+from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
+
+ROOT = Path(__file__).resolve().parents[3]
+TEMPLATE = ROOT / "deploy/aws-lambda/template.yaml"
+ADAPTER_DOCKERFILE = (ROOT / "deploy/aws-lambda/Dockerfile").read_text(encoding="utf-8")
+APP_DOCKERFILE = (ROOT / "_docker/docker.Dockerfile").read_text(encoding="utf-8")
+
+# Read by asyncpg and psycopg themselves.
+DRIVER_VARIABLES = {"PGSSLMODE"}
+SECRET_VARIABLES = {
+    "DATABASE_USER",
+    "DATABASE_PASSWORD",
+    "JWT_SECRET_KEY",
+    "ADMIN_JWT_SECRET_KEY",
+    "ADMIN_STORAGE_SECRET",
+}
+SECRET_REFERENCE = re.compile(
+    r"\{\{resolve:secretsmanager:\$\{AppSecretArn\}:SecretString:([A-Z_]+)\}\}"
+)
+LAMBDA_PAYLOAD_LIMIT = 6 * 1024 * 1024
+
+
+class _Loader(yaml.SafeLoader):
+    """Reads `!Ref x` as `{"Ref": x}`, and so on for each short form."""
+
+
+def _intrinsic(loader: yaml.SafeLoader, name: str, node: yaml.Node) -> dict[str, Any]:
+    if isinstance(node, yaml.ScalarNode):
+        return {name: loader.construct_scalar(node)}
+    assert isinstance(node, yaml.SequenceNode)
+    return {name: loader.construct_sequence(node, deep=True)}
+
+
+_Loader.add_multi_constructor("!", _intrinsic)
+
+
+def _template() -> dict[str, Any]:
+    return yaml.load(TEMPLATE.read_text(encoding="utf-8"), _Loader)  # noqa: S506
+
+
+def _function() -> dict[str, Any]:
+    return _template()["Resources"]["ServerFunction"]["Properties"]
+
+
+def _variables() -> dict[str, Any]:
+    return _function()["Environment"]["Variables"]
+
+
+def _resolve(value: Any, names: Mapping[str, Any], conditions: dict[str, Any]) -> Any:
+    """Evaluate the few CloudFormation functions the template uses."""
+
+    def inner(item: Any) -> Any:
+        return _resolve(item, names, conditions)
+
+    if not isinstance(value, dict):
+        return value
+    ((name, argument),) = value.items()
+    match name:
+        case "Ref":
+            return names[argument]
+        case "Join":
+            return argument[0].join(inner(argument[1]))
+        case "Equals":
+            return inner(argument[0]) == inner(argument[1])
+        case "If":
+            return inner(argument[1 if inner(conditions[argument[0]]) else 2])
+        case "Sub":
+            text, extra = argument if isinstance(argument, list) else (argument, {})
+            if secret := SECRET_REFERENCE.fullmatch(text):
+                return f"{secret[1]}-from-secrets-manager-0123456789"
+            known = {**names, **{key: inner(item) for key, item in extra.items()}}
+            return re.sub(r"\$\{([^}]+)\}", lambda m: str(known[m[1]]), text)
+    raise AssertionError(f"unsupported function: {name}")
+
+
+def _environment(**parameters: Any) -> dict[str, str]:
+    template = _template()
+    names: dict[str, Any] = {
+        "AWS::Region": "eu-west-1",
+        "AWS::URLSuffix": "amazonaws.com",
+    }
+    for name, parameter in template["Parameters"].items():
+        default = parameter.get("Default", f"a-{name}")
+        is_list = parameter["Type"] == "CommaDelimitedList"
+        names[name] = default.split(",") if is_list else default
+    names |= {"DatabaseHost": "db.example.com"} | parameters
+    return {
+        name: str(_resolve(value, names, template["Conditions"]))
+        for name, value in _variables().items()
+    }
+
+
+def _settings(environment: dict[str, str]) -> Settings:
+    with patch.dict(os.environ, environment, clear=True):
+        return Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_every_variable_is_one_the_application_reads():
+    known = {
+        choice
+        for field in Settings.model_fields.values()
+        for choice in getattr(
+            field.validation_alias, "choices", [field.validation_alias]
+        )
+    }
+    assert set(_variables()) - known == DRIVER_VARIABLES
+
+
+def test_the_application_starts_with_the_defaults():
+    settings = _settings(_environment())
+    assert settings.env == "prod"
+    assert settings.database_engine == "postgresql"
+    assert settings.allowed_hosts == ["*.execute-api.eu-west-1.amazonaws.com"]
+    assert settings.allow_origins == []
+
+
+def test_host_and_origin_lists_reach_the_application():
+    settings = _settings(
+        _environment(
+            AllowedHosts=["api.example.com", "abc.example.com"],
+            AllowOrigins=["https://a.example.com", "https://b.example.com"],
+        )
+    )
+    assert settings.allowed_hosts == ["api.example.com", "abc.example.com"]
+    assert settings.allow_origins == ["https://a.example.com", "https://b.example.com"]
+
+
+@pytest.mark.parametrize("name", sorted(SECRET_VARIABLES - {"DATABASE_USER"}))
+def test_the_application_refuses_to_start_without_each_secret(name: str):
+    environment = _environment()
+    del environment[name]
+    with pytest.raises(ValidationError, match=name.lower()):
+        _settings(environment)
+
+
+def test_secrets_are_references_to_their_own_key():
+    references = {
+        name: match[1]
+        for name, value in _variables().items()
+        if isinstance(value, dict)
+        and isinstance(value.get("Sub"), str)
+        and (match := SECRET_REFERENCE.fullmatch(value["Sub"]))
+    }
+    assert references == {name: name for name in SECRET_VARIABLES}
+    looks_secret = {
+        name
+        for name in _variables()
+        if re.search(r"SECRET|PASSWORD|TOKEN|_KEY$|WEBHOOK", name)
+    }
+    assert looks_secret <= SECRET_VARIABLES
+
+
+def test_database_connections_are_few_and_replaced():
+    settings = _settings(_environment())
+    config = DatabaseConfig.from_env(
+        env=settings.env,
+        engine=settings.database_engine,
+        pool_size=settings.database_pool_size,
+        max_overflow=settings.database_max_overflow,
+        pool_recycle=settings.database_pool_recycle,
+    )
+    assert (config.pool_size, config.max_overflow, config.pool_recycle) == (2, 3, 300)
+    assert _variables()["PGSSLMODE"] == "require"
+
+
+def test_the_body_limit_answers_before_lambda_does():
+    # A binary body is base64 in the event, which adds a third.
+    limit = _settings(_environment()).max_request_body_bytes
+    assert limit * 4 / 3 < LAMBDA_PAYLOAD_LIMIT
+
+
+def test_cost_and_time_are_limited():
+    resources = _template()["Resources"]
+    api = resources["HttpApi"]["Properties"]
+    assert set(api["DefaultRouteSettings"]) == {
+        "ThrottlingRateLimit",
+        "ThrottlingBurstLimit",
+    }
+    assert _function()["ReservedConcurrentExecutions"] == 10
+    assert _function()["Timeout"] < 30
+    assert resources["ServerLogGroup"]["Properties"]["RetentionInDays"] == 14
+    assert _function()["LoggingConfig"] == {"LogGroup": {"Ref": "ServerLogGroup"}}
+
+
+def test_every_request_reaches_the_application_without_a_stage_prefix():
+    assert "StageName" not in _template()["Resources"]["HttpApi"]["Properties"]
+    assert _function()["Events"] == {
+        "AnyRequest": {"Type": "HttpApi", "Properties": {"ApiId": {"Ref": "HttpApi"}}}
+    }
+
+
+def test_the_function_gets_no_extra_permissions():
+    assert not {"Policies", "Role"} & set(_function())
+    assert set(_template()["Resources"]) == {
+        "ServerLogGroup",
+        "HttpApi",
+        "ServerFunction",
+    }
+
+
+def test_the_adapter_is_pinned_by_version_and_digest():
+    images = re.findall(r"^FROM (\S+)", ADAPTER_DOCKERFILE, re.MULTILINE)
+    assert images[1:] == ["${APP_IMAGE}"]
+    assert re.fullmatch(
+        r"public\.ecr\.aws/awsguru/aws-lambda-adapter:\d+\.\d+\.\d+@sha256:[0-9a-f]{64}",
+        images[0],
+    )
+
+
+def test_the_adapter_calls_the_port_and_path_the_image_serves():
+    from src._apps.server.app import app
+
+    adapter = dict(re.findall(r"(AWS_LWA_\w+)=(\S+)", ADAPTER_DOCKERFILE))
+    commands = re.findall(r"^CMD (\[.+\])$", APP_DOCKERFILE, re.MULTILINE)
+    command = json.loads(commands[-1])
+    assert adapter["AWS_LWA_PORT"] == command[command.index("--port") + 1]
+    assert adapter["AWS_LWA_READINESS_CHECK_PATH"] in app.openapi()["paths"]
+    assert adapter["AWS_LWA_POOL_IDLE_TIMEOUT_SECONDS"] == "0"
+    # The template would override what the image sets.
+    assert not [name for name in _variables() if name.startswith("AWS_LWA_")]
