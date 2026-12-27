@@ -31,7 +31,7 @@ Skills are tested against the versions in the "Tested" column. Older versions ma
 |---|---|---|
 | SQLite | Verified | Default for quickstart and tests; no external infra required. Search ignores letter case for ASCII letters only; PostgreSQL does so for other letters too, unless its locale is `C` |
 | PostgreSQL 14+ | Verified | Required for `make dev`; tested via `make test-pg` |
-| MySQL 8+ | Verified | `DATABASE_ENGINE=mysql`; CI runs 8.4 |
+| MySQL 8+ | Verified | `DATABASE_ENGINE=mysql`; CI runs 8.4. With its default collation, search ignores letter case and accents |
 | DynamoDB | Verified | `make test-dynamo` requires DynamoDB Local container |
 
 ## Message brokers

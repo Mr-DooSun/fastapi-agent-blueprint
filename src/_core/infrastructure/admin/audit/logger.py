@@ -294,7 +294,7 @@ def get_audit_repository() -> AdminAuditLogRepository:
 
     Raises ``RuntimeError`` when unconfigured — unlike the logger fallback,
     queries are explicit operator actions and a misconfiguration should be
-    surfaced (the audit-log page catches it in its load and shows the failure).
+    surfaced (the audit-log page catches it and shows the failure).
     """
     if _audit_repository is None:
         raise RuntimeError(

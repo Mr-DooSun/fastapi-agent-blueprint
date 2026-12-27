@@ -14,6 +14,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   settings. List each host (`*.example.com` is accepted), and keep `127.0.0.1` if you use
   the health check of our Docker image. If you cannot list every host, set
   `ALLOWED_HOSTS_ALLOW_ANY=true`.
+- **MySQL: repair the database once if it stopped at `0005_add_user_role`, and change one
+  column** (#503). Before this version `alembic upgrade head` failed in
+  `0006_user_admin_permissions`, and the next try fails until the database is repaired.
+  Every MySQL database that v0.13.0 or an older version created also needs one
+  `ALTER TABLE`, for document texts over 64 KB. For both, see "MySQL Database Stuck at
+  `0005_add_user_role`" in [the migration guide](docs/operations/rdb-migrations.md).
+- **MySQL with `ENV=stg` or `ENV=prod`: statements now have a time limit** (#504). A
+  statement that only reads, or that waits for a lock, fails after 30 seconds, and a write
+  after 35 seconds. They had no limit from the application before. Split longer statements
+  into batches, or run them outside the application. Migrations are not limited.
+- **Add `worker` and `mcp` to filters on `application_name = 'server_api'`** (#519). With
+  `ENV=stg` or `ENV=prod`, the worker and the MCP server had that name too in
+  `pg_stat_activity`.
 - **Add `agent_usage_record_unconfirmed` to alerts on `agent_usage_record_failed`**
   (#519). A usage write that is stopped at its 30-second limit is logged under the new
   name, because its row can be stored all the same.
@@ -31,7 +44,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [a guide](docs/operations/aws-lambda.md) to the limits, the deployment order and the
   cost, with a section on Google Cloud Run. The template has not been deployed to AWS. The
   admin UI, WebSocket, the worker and the scheduler stay on a server.
-
 - CI checks the admin grids in a real browser (#519). To run the tests yourself, see
   [the command list](docs/ai/shared/commands.md#test).
 
@@ -42,6 +54,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python 3.15 (#519).
 - With `ENV=stg` or `ENV=prod`, a `*` in `ALLOWED_HOSTS` is refused unless
   `ALLOWED_HOSTS_ALLOW_ANY=true` is set (#521).
+- With `ENV=stg` or `ENV=prod`, the client waits 35 seconds for PostgreSQL to answer
+  instead of 30. The server's own limit of 30 seconds comes first, and the connection stays
+  usable (#519). A new guide lists
+  [all time limits](docs/operations/database-connections.md).
+- With `ENV=stg` or `ENV=prod`, database sessions are named after their process,
+  `server_api`, `worker` or `mcp`, on PostgreSQL and MySQL (#519).
+- CI runs the tests on MySQL 8.4 too (#503).
 - With `ENV=stg` or `ENV=prod`, `DATABASE_ECHO=true` gives a warning at startup, because
   query values then reach the log (#522).
 - The application image is built from a pinned Python base image and a pinned uv 0.14.0.
@@ -49,6 +68,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- MySQL: `alembic upgrade head`, `alembic downgrade` and `create_all` work on MySQL 8.4,
+  document and prompt texts can be longer than 64 KB, and the default login of MySQL 8
+  works without extra packages (#503). MariaDB is not tested.
+- With `ENV=stg` or `ENV=prod`, a database connection that the network dropped silently no
+  longer holds its request for ever, on PostgreSQL and MySQL (#505), and MySQL statements
+  have a time limit (#504).
+- If a rollback fails because the connection is dead, the caller gets the original error,
+  and a cancelled request stays cancelled (#505).
 - One stalled usage write no longer blocks the rows of other calls on PostgreSQL and
   MySQL, and a finished call waits at most 30 seconds for its row (#508).
 - On SQLite, a write cancelled mid-statement no longer leaves the database file locked.

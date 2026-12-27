@@ -109,11 +109,20 @@ TEST_DB_ENGINE=postgresql \
   TEST_DB_HOST=localhost TEST_DB_PORT=5432 TEST_DB_NAME=postgres \
   pytest tests/ -v
 
+# Run against MySQL, the third engine of CI's `test` job. The tests drop the tables of
+# the application, so use a database of their own; TEST_DB_NAME has no default here.
+docker run -d --name mysql-test -p 3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=mysql -e MYSQL_DATABASE=app mysql:8.4
+TEST_DB_ENGINE=mysql \
+  TEST_DB_USER=root TEST_DB_PASSWORD=mysql \
+  TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3306 TEST_DB_NAME=app \
+  pytest tests/ -v
+
 # Run DynamoDB integration tests against docker dynamodb-local
 make test-dynamo
 ```
 
-- `tests/conftest.py::test_db` switches engine via `TEST_DB_ENGINE` (default `sqlite`)
+- `tests/conftest.py::test_db` switches engine via `TEST_DB_ENGINE` (`sqlite` by default, `postgresql` or `mysql`)
 - `tests/e2e/conftest.py::_override_app_database` (autouse) swaps the running app's `CoreContainer.database` to `test_db` via `src._apps.server.testing.override_database()`, so e2e tests do not need real PostgreSQL
 - `app.state.container` exposes the wired `DynamicContainer` for fixture overrides
 - Test DI override public API: `from src._apps.server.testing import override_database, reset_database_override`
