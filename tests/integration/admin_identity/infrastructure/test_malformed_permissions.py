@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 
 import pytest
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, insert, text
 
 from src.admin_identity.domain.dtos.admin_identity_dto import AdminIdentityDTO
 from src.admin_identity.domain.services.admin_identity_service import (
@@ -24,15 +24,25 @@ _GOOD, _BAD = "perm_good", "perm_bad"
 # a value that cannot be read must not count as holding it.
 _MALFORMED = [{"accounts": True}, "accounts", 5, [1], ["accounts", 1]]
 
+# Text that is not JSON at all. Only SQLite stores it; the others refuse the write.
+_NOT_JSON = ["docs", "['accounts']", "accounts,docs", "", "[" * 200_000]
+
 
 @pytest.fixture
 def repository(test_db) -> AdminIdentityRepository:
     return AdminIdentityRepository(database=test_db)
 
 
-@pytest.fixture(params=_MALFORMED, ids=repr)
+@pytest.fixture(
+    params=[(value, False) for value in _MALFORMED]
+    + [(value, True) for value in _NOT_JSON],
+    ids=lambda param: f"{'text' if param[1] else 'json'}-{param[0]!r:.20}",
+)
 async def stored(request, test_db) -> AsyncIterator[None]:
     """A normal account and one with the malformed value."""
+    value, is_raw_text = request.param
+    if is_raw_text and test_db.async_engine.dialect.name != "sqlite":
+        pytest.skip("this database refuses text that is not JSON")
     async with test_db.session() as session:
         # A statement, not the repository: the app never writes such a value.
         await session.execute(
@@ -47,10 +57,17 @@ async def stored(request, test_db) -> AsyncIterator[None]:
                 }
                 for username, permissions in (
                     (_GOOD, ["accounts", "docs"]),
-                    (_BAD, request.param),
+                    (_BAD, [] if is_raw_text else value),
                 )
             ],
         )
+        if is_raw_text:
+            await session.execute(
+                text(
+                    "UPDATE admin_identity SET permissions = :raw WHERE username = :u"
+                ),
+                {"raw": value, "u": _BAD},
+            )
         await session.commit()
     yield
     async with test_db.session() as session:
