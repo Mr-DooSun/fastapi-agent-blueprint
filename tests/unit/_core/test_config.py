@@ -1,4 +1,5 @@
 import os
+import warnings
 from unittest.mock import patch
 
 import pytest
@@ -774,8 +775,30 @@ class TestWarnDefaults:
     def test_task_name_prefix_no_warn_in_local(self):
         env = {"ENV": "local", **_REQUIRED_VARS}
         with patch.dict(os.environ, env, clear=True):
-            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("error")
+                _create_settings()
 
+
+class TestDatabaseEchoWarning:
+    @pytest.mark.parametrize("env_name", ["prod", "stg"])
+    def test_echo_warns_in_strict_env(self, env_name):
+        safe = {**_make_safe_env(env_name), "DATABASE_ECHO": "true"}
+        with patch.dict(os.environ, safe, clear=True):
+            with pytest.warns(UserWarning, match="DATABASE_ECHO"):
+                assert _create_settings().database_echo is True
+
+    @pytest.mark.parametrize(
+        "env",
+        [
+            _make_safe_env("prod"),
+            {**_make_safe_env("prod"), "DATABASE_ECHO": "false"},
+            {"ENV": "local", **_REQUIRED_VARS, "DATABASE_ECHO": "true"},
+        ],
+        ids=["prod-unset", "prod-off", "local-on"],
+    )
+    def test_no_warning_otherwise(self, env):
+        with patch.dict(os.environ, env, clear=True):
             with warnings.catch_warnings():
                 warnings.simplefilter("error")
                 _create_settings()

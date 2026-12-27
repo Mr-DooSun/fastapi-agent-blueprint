@@ -649,6 +649,15 @@ class Settings(BaseSettings):
                         stacklevel=2,
                     )
 
+            if self.database_echo:
+                warnings.warn(
+                    "Settings: [database_echo] DATABASE_ECHO=true in "
+                    f"'{self.env}' environment writes every SQL statement and its "
+                    "values to the log, personal data and password hashes included. "
+                    "Unset it when you are done debugging",
+                    stacklevel=2,
+                )
+
         if self.jwt_algorithm != "HS256":
             errors.append(
                 f"[jwt_algorithm] Unsupported JWT algorithm '{self.jwt_algorithm}'. "
