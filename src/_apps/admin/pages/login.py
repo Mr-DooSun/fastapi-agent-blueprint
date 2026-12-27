@@ -60,6 +60,10 @@ def login_page(request: Request):
         password = c.text_field("Password", password=True).classes("full-width q-mt-sm")
 
         async def try_login():
+            # Enter in a field does not go through the button, so its lock is
+            # checked here.
+            if not login_btn.enabled:
+                return
             target: str | None = None
             # Clear the previous reason before trying again, so a stale message
             # can never sit next to a fresh attempt.

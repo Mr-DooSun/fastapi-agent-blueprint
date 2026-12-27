@@ -195,9 +195,9 @@ check-core:
 ## Alias for fast local checks
 check: check-core
 
-## Run CI-parity checks (requires admin + aws extras and dynamodb-local)
+## Run CI-parity checks (installs the extras of CI's test job; needs dynamodb-local)
 check-full:
-	uv sync --group dev --extra admin --extra aws && \
+	uv sync --group dev --extra admin --extra aws --extra mcp --extra pydantic-ai --extra pydantic-ai-duckduckgo --extra otel --extra sqs --extra rabbitmq && \
 	docker compose -f docker-compose.local.yml up -d dynamodb-local && \
 	sleep 2 && \
 	uv run ruff check src/ && \
@@ -207,7 +207,13 @@ check-full:
 ## Run no-extra minimal-install regression in an isolated uv environment
 check-minimal:
 	UV_PROJECT_ENVIRONMENT=$(MINIMAL_UV_ENV) uv sync --group dev && \
-	UV_PROJECT_ENVIRONMENT=$(MINIMAL_UV_ENV) uv run pytest tests/integration/_core/test_minimal_install.py -v
+	UV_PROJECT_ENVIRONMENT=$(MINIMAL_UV_ENV) uv run pytest -v \
+		tests/integration/_core/test_minimal_install.py \
+		tests/integration/_core/infrastructure/test_optional_infra.py \
+		tests/integration/classification/test_classification_stub_fallback.py \
+		tests/integration/research_assistant/test_research_assistant_stub_fallback.py \
+		tests/unit/_core/infrastructure/agent/test_agent_registry.py \
+		tests/unit/_core/infrastructure/embedding/test_pydantic_ai_embedding_adapter.py
 
 ## Copy-flow smoke: every example must boot after cp-to-src (#260).
 ## CI's test job already runs this via `pytest tests/`; this target is the
