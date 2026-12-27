@@ -1,14 +1,12 @@
 """With SQL echo off, a failed query must leave no bound value in a log.
 
-The engine under test is ``TEST_DB_ENGINE``: SQLite by default, PostgreSQL in
-the CI ``postgresql`` job, where the driver messages really quote values. With
-``TEST_DB_ENGINE=mysql`` the same cases run against a local MySQL.
+The engine under test is ``TEST_DB_ENGINE``: SQLite by default, PostgreSQL and MySQL
+in their legs of the CI ``test`` matrix, where the driver messages really quote values.
 """
 
 import asyncio
 import io
 import logging
-import os
 import traceback
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
@@ -23,8 +21,8 @@ from src._core.infrastructure.persistence.rdb import bound_value_redaction
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.database import Database
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
+from tests.db_server import ENGINE, server_options
 
-ENGINE = os.environ.get("TEST_DB_ENGINE", "sqlite").lower()
 SECRET = "s3cret"
 EMAIL = f"{SECRET}@example.com"
 
@@ -60,30 +58,27 @@ NO_TABLE = ("SELECT * FROM bv_missing WHERE email = :v", {"v": EMAIL})
 VALUES = (SECRET, "987123")
 
 
-def _database(*, echo: bool = False, name: str) -> Database:
-    server = ENGINE != "sqlite"
-    default_port = "3306" if ENGINE == "mysql" else "5432"
-    return Database(
-        database_engine=ENGINE,
-        database_user=os.environ.get("TEST_DB_USER", "postgres"),
-        database_password=os.environ.get("TEST_DB_PASSWORD", "postgres"),
-        database_host=os.environ.get("TEST_DB_HOST", "localhost") if server else "",
-        database_port=int(os.environ.get("TEST_DB_PORT", default_port)),
-        database_name=name,
-        config=DatabaseConfig(echo=echo),
-    )
+def _database(options: dict[str, Any], *, echo: bool = False) -> Database:
+    return Database(**options, config=DatabaseConfig(echo=echo))
 
 
 @pytest.fixture
-def database_name(tmp_path) -> str:
-    if ENGINE == "sqlite":
-        return str(tmp_path / "bound_values.db")
-    return os.environ.get("TEST_DB_NAME", "postgres")
+def options(tmp_path) -> dict[str, Any]:
+    if ENGINE != "sqlite":
+        return server_options()
+    return {
+        "database_engine": "sqlite",
+        "database_user": "",
+        "database_password": "",
+        "database_host": "",
+        "database_port": 0,
+        "database_name": str(tmp_path / "bound_values.db"),
+    }
 
 
 @pytest_asyncio.fixture
-async def database(database_name: str) -> AsyncGenerator[Database, None]:
-    db = _database(name=database_name)
+async def database(options: dict[str, Any]) -> AsyncGenerator[Database, None]:
+    db = _database(options)
     async with db.async_engine.begin() as conn:
         for ddl in (*DROP, *CREATE):
             await conn.execute(text(ddl))
@@ -422,12 +417,12 @@ async def _fail_twice_sync(
     "earlier", ["same connection", "other engine", "engine with echo", "driver alone"]
 )
 async def test_failure_while_handling_an_earlier_one_leaves_it_alone(
-    database: Database, database_name: str, fail_twice, earlier: str
+    database: Database, options: dict[str, Any], fail_twice, earlier: str
 ):
     """``except IntegrityError: await rollback(); await execute(...)``."""
     sql_logger = logging.getLogger("sqlalchemy.engine")
     level = sql_logger.level
-    other = _database(echo=earlier == "engine with echo", name=database_name)
+    other = _database(options, echo=earlier == "engine with echo")
     sql_logger.setLevel(level)
     try:
         first, before, second = await fail_twice(database, other, earlier)
@@ -490,11 +485,11 @@ async def test_a_failing_rewrite_keeps_the_error_type(
 
 @pytest.mark.asyncio
 async def test_with_echo_on_the_message_is_unchanged(
-    database: Database, database_name: str, fail: Fail
+    database: Database, options: dict[str, Any], fail: Fail
 ):
     sql_logger = logging.getLogger("sqlalchemy.engine")
     level = sql_logger.level
-    with_echo = _database(echo=True, name=database_name)
+    with_echo = _database(options, echo=True)
     try:
         exc = await fail(with_echo, _run(*UNIQUE))
     finally:
