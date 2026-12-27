@@ -7,6 +7,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.routing import Match, Mount
+from starlette.types import Receive, Scope, Send
 
 from src._apps.server.di.container import create_server_container
 from src._core.application.routers.api import docs_router, health_check_router
@@ -269,3 +271,32 @@ def _mount_admin_if_available(app: FastAPI) -> None:
         return
 
     bootstrap_admin(app)
+    _answer_wrong_methods_before_admin(app)
+
+
+def _answer_wrong_methods_before_admin(app: FastAPI) -> None:
+    """Keep the API's 405 when the admin UI is mounted (#519).
+
+    NiceGUI is mounted at the root, and Starlette prefers that full match to an API
+    route that matches the path but not the method. A ``GET`` on a POST-only address
+    then got the admin's HTML 404 page.
+    """
+    for mount in app.routes:
+        if isinstance(mount, Mount) and mount.path == "":
+            break
+    else:
+        return
+    admin = mount.app
+
+    async def api_method_check(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            for route in app.routes:
+                if route is not mount and route.matches(scope)[0] is Match.PARTIAL:
+                    await route.handle(scope, receive, send)
+                    return
+        # NiceGUI's own 404 page is shown only if the endpoint is NiceGUI itself.
+        if scope.get("endpoint") is api_method_check:
+            scope["endpoint"] = admin
+        await admin(scope, receive, send)
+
+    mount.app = api_method_check
