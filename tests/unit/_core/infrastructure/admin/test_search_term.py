@@ -1,12 +1,9 @@
-"""A search term the database cannot take reaches neither it nor the screen's
-records (#511)."""
+"""The admin screens say why a search term is refused and run no search (#511).
+
+The values against the database: ``tests/integration/.../test_search_term_values.py``.
+"""
 
 import pytest
-from sqlalchemy import create_engine, insert, select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
-
-from src._core.exceptions.base_exception import BaseCustomException
-from src._core.infrastructure.persistence.rdb.search import contains_ignore_case
 
 pytest.importorskip("nicegui")
 
@@ -27,51 +24,6 @@ _REFUSED = {
     "high surrogate": "\ud800",
     "low surrogate": "kim\udfff",
 }
-_ACCEPTED = {
-    "empty": "",
-    "longest": "a" * 255,
-    # Escaping doubles these: the longest pattern a term can become.
-    "longest, escaped": "%" * 255,
-    "longest, four bytes each": "\U0001f600" * 255,
-    "hangul": "홍길동",
-    "other control characters": "a\tb\nc",
-}
-
-
-class _Base(DeclarativeBase):
-    pass
-
-
-class _Row(_Base):
-    __tablename__ = "row"
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str]
-
-
-def _search(term: str) -> list:
-    engine = create_engine("sqlite://")
-    _Base.metadata.create_all(engine)
-    with engine.begin() as connection:
-        connection.execute(insert(_Row), [{"name": "kim"}, {"name": "lee"}])
-        return list(
-            connection.execute(
-                select(_Row.name).where(contains_ignore_case(_Row.name, term))
-            ).scalars()
-        )
-
-
-@pytest.mark.parametrize("term", _REFUSED.values(), ids=_REFUSED)
-def test_a_refused_term_is_a_400(term):
-    with pytest.raises(BaseCustomException) as raised:
-        _search(term)
-
-    assert raised.value.status_code == 400
-    assert raised.value.error_code == "INVALID_SEARCH_TERM"
-
-
-@pytest.mark.parametrize("term", _ACCEPTED.values(), ids=_ACCEPTED)
-def test_an_accepted_term_runs(term):
-    assert _search(term) == (["kim", "lee"] if term == "" else [])
 
 
 async def _connected(*_args, **_kwargs) -> None:
