@@ -30,9 +30,18 @@ _CANCELLED_ERROR_CODE = "CANCELLED"
 # How long a cancelled call may hold its caller while its row is written. The
 # write goes on in the background after that.
 _MAX_WAIT_AFTER_CANCEL_SECONDS = 2.0
-# How long it may go on there. Without a limit, a ledger that does not answer
-# would keep one task and its whole agent result for every cancelled call.
-_MAX_BACKGROUND_WRITE_SECONDS = 30.0
+# How long any write may take, counted from its start. Without a limit, a ledger that
+# does not answer would hold a finished call forever, and would keep one task and its
+# whole agent result for every cancelled one.
+_MAX_WRITE_SECONDS = 30.0
+
+# The event loop refers to tasks only weakly, and nothing else holds a write whose
+# caller has gone.
+_writes: set[asyncio.Task[None]] = set()
+
+
+class UsageRecordUnconfirmedError(TimeoutError):
+    """A write took too long and was stopped, so its row may or may not be stored."""
 
 
 class _CallFrame:
@@ -193,6 +202,9 @@ async def track_agent_usage(
     then continues. The caller can be held for up to 2 seconds per nesting level
     while the row is written. A stream that its consumer closes early writes no
     row.
+
+    A write is stopped after 30 seconds. With ``strict_record`` a finished call then
+    raises ``UsageRecordUnconfirmedError``, a ``TimeoutError``.
     """
 
     parent = _open_frame()
@@ -236,26 +248,16 @@ async def track_agent_usage(
                 error_code=_safe_error_code(exc),
                 guardrail_triggered=getattr(exc, "is_guardrail_block", False) is True,
             )
-        except Exception:
-            _logger.exception(
-                "agent_usage_record_failed",
-                call_id=call_id,
-                agent_name=agent_name,
-                status="agent_error",
-            )
+        except Exception as error:
+            _log_failure(capture, error, outcome="agent_error")
         raise
     else:
         try:
             await _record(capture, status="ok")
-        except Exception:
+        except Exception as error:
             if strict_record:
                 raise
-            _logger.exception(
-                "agent_usage_record_failed",
-                call_id=call_id,
-                agent_name=agent_name,
-                status="agent_success",
-            )
+            _log_failure(capture, error, outcome="agent_success")
     finally:
         frame.closed = True
 
@@ -269,12 +271,40 @@ def _start_record(
 ) -> asyncio.Task[None]:
     """Write the row in a task of its own, out of reach of the caller's
     cancellation."""
-    return asyncio.create_task(
-        capture.record(
-            status=status,
-            error_code=error_code,
-            guardrail_triggered=guardrail_triggered,
-        )
+
+    async def write() -> None:
+        try:
+            async with asyncio.timeout(_MAX_WRITE_SECONDS) as limit:
+                await capture.record(
+                    status=status,
+                    error_code=error_code,
+                    guardrail_triggered=guardrail_triggered,
+                )
+        except TimeoutError as error:
+            if limit.expired():
+                raise UsageRecordUnconfirmedError(
+                    f"no answer from the usage ledger within {_MAX_WRITE_SECONDS:g} s"
+                ) from error
+            raise
+
+    record = asyncio.create_task(write())
+    _writes.add(record)
+    record.add_done_callback(_writes.discard)
+    return record
+
+
+def _log_failure(
+    capture: AgentUsageCapture, error: BaseException | None, *, outcome: str
+) -> None:
+    _logger.error(
+        # Stopped during the commit, the row can be stored all the same.
+        "agent_usage_record_unconfirmed"
+        if isinstance(error, UsageRecordUnconfirmedError)
+        else "agent_usage_record_failed",
+        call_id=capture.call_id,
+        agent_name=capture.agent_name,
+        status=outcome,
+        exc_info=error,
     )
 
 
@@ -309,32 +339,17 @@ async def _wait_after_cancel(
 ) -> None:
     """Give the row a moment to be written before the cancellation goes on.
 
-    Being cancelled again ends the wait at once, but not the write. A write that
-    outlives the wait has a time limit of its own.
+    Being cancelled again ends the wait at once, but not the write, which has a time
+    limit of its own.
     """
 
     def log_failure(done: asyncio.Task[None]) -> None:
         error = None if done.cancelled() else done.exception()
         if done.cancelled() or error is not None:
-            _logger.error(
-                "agent_usage_record_failed",
-                call_id=capture.call_id,
-                agent_name=capture.agent_name,
-                status=outcome,
-                exc_info=error,
-            )
+            _log_failure(capture, error, outcome=outcome)
 
     record.add_done_callback(log_failure)
-    try:
-        await asyncio.wait({record}, timeout=_MAX_WAIT_AFTER_CANCEL_SECONDS)
-    finally:
-        if not record.done():
-            # The timer also keeps the task alive: nothing else refers to it now,
-            # and the event loop itself holds tasks only weakly.
-            limit = asyncio.get_running_loop().call_later(
-                _MAX_BACKGROUND_WRITE_SECONDS, record.cancel
-            )
-            record.add_done_callback(lambda _: limit.cancel())
+    await asyncio.wait({record}, timeout=_MAX_WAIT_AFTER_CANCEL_SECONDS)
 
 
 async def _record_usage(
@@ -433,7 +448,8 @@ def _usage_to_metadata(usage: Any) -> dict[str, Any]:
         data = usage.model_dump()
         return data if isinstance(data, dict) else {}
     if hasattr(usage, "__dict__"):
-        return dict(usage.__dict__)
+        # pydantic-ai keeps the text of a deprecation warning in a private field.
+        return {k: v for k, v in usage.__dict__.items() if not k.startswith("_")}
     return {}
 
 

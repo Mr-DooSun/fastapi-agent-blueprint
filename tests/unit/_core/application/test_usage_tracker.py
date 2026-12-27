@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 import structlog
@@ -234,3 +235,20 @@ async def test_track_agent_usage_uses_structlog_context_request_id():
         structlog.contextvars.clear_contextvars()
 
     assert recorder.records[0].request_id == "corr-1"
+
+
+async def test_private_fields_of_the_usage_object_are_not_stored() -> None:
+    """pydantic-ai 1.107 carries a deprecation text on its usage object (#519)."""
+    records: list[AgentUsageRecord] = []
+
+    async def record(item: AgentUsageRecord) -> AgentUsageRecord:
+        records.append(item)
+        return item
+
+    async with track_agent_usage(
+        call_id="call", agent_name="agent", model="gpt-test", recorder=record
+    ) as capture:
+        usage = SimpleNamespace(input_tokens=3, _deprecation_message="use a property")
+        capture.set_result(SimpleNamespace(usage=usage))
+
+    assert records[0].usage_metadata == {"input_tokens": 3}
