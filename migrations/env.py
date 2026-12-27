@@ -6,11 +6,11 @@ from urllib.parse import quote_plus
 
 from alembic import context
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
 
 from migrations.env_utils import create_folder_if_not_exists, load_models
 from src._core.environment import KNOWN_ENVS, normalize_env
 from src._core.infrastructure.persistence.rdb.database import Base, create_sync_dsn
+from src._core.infrastructure.persistence.rdb.tls import create_engine_from_environ
 
 # Load Alembic configuration file
 config = context.config
@@ -83,9 +83,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    connectable = create_engine(
-        url=url,
-    )
+    connectable = create_engine_from_environ(url, env)
     with connectable.connect() as connection:
         context.configure(
             connection=connection,

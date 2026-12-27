@@ -3,6 +3,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from src._core.database_ssl import resolve_ssl_mode
+
 # ---------------------------------------------------------------------------
 # Environment profiles: base pool/connection settings per environment
 # ---------------------------------------------------------------------------
@@ -64,6 +66,9 @@ class DatabaseConfig(BaseModel):
     connect_args: dict[str, Any] = Field(default_factory=dict)
     # Limit every wait for the server, see ``bounded_connection``.
     bounded_waits: bool = False
+    # As ``resolve_ssl_mode`` returns it.
+    ssl_mode: str | None = None
+    ssl_ca: str | None = None
 
     @classmethod
     def from_env(
@@ -76,6 +81,8 @@ class DatabaseConfig(BaseModel):
         pool_recycle: int | None = None,
         echo: bool | None = None,
         application_name: str = "server_api",
+        ssl_mode: str | None = None,
+        ssl_ca: str | None = None,
     ) -> "DatabaseConfig":
         """Create configuration based on environment and engine.
 
@@ -84,6 +91,7 @@ class DatabaseConfig(BaseModel):
         ``application_name`` tells the database which process a session is from:
         ``pg_stat_activity`` on PostgreSQL, ``session_connect_attrs`` on MySQL.
         """
+        engine = engine.lower()
         profile = _ENV_PROFILES.get(env, _ENV_PROFILES["local"])
         connect_args = _build_connect_args(engine, env, application_name)
 
@@ -93,6 +101,8 @@ class DatabaseConfig(BaseModel):
             **profile,
             "connect_args": connect_args,
             "bounded_waits": bool(connect_args),
+            "ssl_mode": resolve_ssl_mode(engine, env, ssl_mode, ssl_ca),
+            "ssl_ca": ssl_ca,
         }
 
         # Apply explicit overrides (from DATABASE_* env vars via Settings)

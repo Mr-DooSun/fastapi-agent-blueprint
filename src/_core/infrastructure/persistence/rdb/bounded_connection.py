@@ -19,6 +19,8 @@ from sqlalchemy import event
 from sqlalchemy.exc import InvalidatePoolError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from src._core.infrastructure.persistence.rdb.tls import TlsMySQLConnection
+
 # Until a new MySQL connection is logged in. aiomysql's own ``connect_timeout`` ends
 # with the TCP connection. For PostgreSQL see ``timeout`` in ``config.py``.
 CONNECT_LIMIT = 10
@@ -43,7 +45,7 @@ class BoundedPostgresConnection(asyncpg.Connection):
             self._transport.abort()
 
 
-class BoundedMySQLConnection(aiomysql.Connection):
+class BoundedMySQLConnection(TlsMySQLConnection):
     async def query(self, sql: str | bytes, unbuffered: bool = False) -> Any:
         return await self._bounded(super().query(sql, unbuffered))
 
@@ -56,9 +58,9 @@ class BoundedMySQLConnection(aiomysql.Connection):
     def close(self) -> None:
         writer = self._writer
         super().close()
-        # The socket stays open until everything is sent, and the server may have
-        # stopped reading.
-        if writer and writer.transport.get_write_buffer_size():
+        # Otherwise the socket stays open until everything is sent, and with TLS until
+        # the server says goodbye too. It may have stopped doing either.
+        if writer:
             writer.transport.abort()
 
     async def ensure_closed(self) -> None:

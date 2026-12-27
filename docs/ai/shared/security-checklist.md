@@ -159,9 +159,10 @@ Check DTO, Response, and log files:
   - Detection condition: Check when password field + DB storage logic exist
   - Grep: Verify `(bcrypt|argon2|pbkdf2|hashlib)` presence
   - When hashing library not detected: treat as `[OPEN][HIGH]` and require bcrypt/argon2 before production deployment
-- [ ] [When applicable][LOW] DB connection SSL configuration verified
-  - Detection condition: Check when production environment settings exist
-  - Verify `sslmode` in config.py
+- [ ] [Always][HIGH] Connections to the database are encrypted in stg/prod
+  - Every engine is built by `Database` or `create_engine_from_environ` (`rdb/tls.py`); a bare `create_engine` ignores `DATABASE_SSL_MODE`
+  - Grep: `create_(async_)?engine\(` in `src/`, `migrations/`, `tools/` outside `rdb/database.py` and `rdb/tls.py`
+  - `DATABASE_SSL_MODE=disable` in a stg/prod config needs a reason, such as a local proxy that encrypts; prefer `verify-full`
 
 ## 4. Input Validation
 

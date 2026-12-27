@@ -35,7 +35,7 @@ from pathlib import Path
 from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import inspect, text
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,9 +74,13 @@ def build_dsn() -> str:
     )
 
 
-def rewrite_legacy_ids(dsn: str, *, dry_run: bool = False) -> list[tuple[str, str]]:
+def rewrite_legacy_ids(
+    dsn: str, *, env: str = "local", dry_run: bool = False
+) -> list[tuple[str, str]]:
     """Return the (old, new) pairs found. Applies them unless ``dry_run``."""
-    engine = create_engine(dsn)
+    from src._core.infrastructure.persistence.rdb.tls import create_engine_from_environ
+
+    engine = create_engine_from_environ(dsn, env)
     try:
         if _VERSION_TABLE not in inspect(engine).get_table_names():
             # Fresh database: Alembic will create the table itself.
@@ -112,7 +116,9 @@ def main() -> int:
         )
         return 2
 
-    found = rewrite_legacy_ids(build_dsn(), dry_run=args.dry_run)
+    found = rewrite_legacy_ids(
+        build_dsn(), env=normalize_env(args.env), dry_run=args.dry_run
+    )
     if not found:
         print("No pre-#332 revision ids stored. Nothing to do.")
         return 0

@@ -339,6 +339,8 @@ class CoreContainer(containers.DeclarativeContainer):
         max_overflow=settings.database_max_overflow,
         pool_recycle=settings.database_pool_recycle,
         echo=settings.database_echo,
+        ssl_mode=settings.database_ssl_mode,
+        ssl_ca=settings.database_ssl_ca,
     )
 
     database = providers.Singleton(

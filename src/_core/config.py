@@ -5,6 +5,7 @@ from typing import Self
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from src._core.database_ssl import resolve_ssl_mode
 from src._core.environment import KNOWN_ENVS, STRICT_ENVS, normalize_env
 
 KNOWN_ENGINES = ("postgresql", "mysql", "sqlite")
@@ -235,6 +236,15 @@ class Settings(BaseSettings):
         default=None, validation_alias="DATABASE_POOL_RECYCLE"
     )
     database_echo: bool | None = Field(default=None, validation_alias="DATABASE_ECHO")
+    # disable, require, verify-ca or verify-full. Unset: ``require`` in stg/prod,
+    # where PostgreSQL follows ``PGSSLMODE`` if that is set.
+    database_ssl_mode: str | None = Field(
+        default=None, validation_alias="DATABASE_SSL_MODE"
+    )
+    # File with the CA certificates for verify-ca and verify-full.
+    database_ssl_ca: str | None = Field(
+        default=None, validation_alias="DATABASE_SSL_CA"
+    )
 
     # ----------------------------------------------------------------
     # Storage (AWS S3)
@@ -597,6 +607,10 @@ class Settings(BaseSettings):
                 f"[database_engine] Unknown engine '{self.database_engine}'. "
                 f"Expected one of: {', '.join(KNOWN_ENGINES)}"
             )
+        try:
+            resolve_ssl_mode(engine, env, self.database_ssl_mode, self.database_ssl_ca)
+        except ValueError as error:
+            errors.append(f"[database_ssl_mode] {error}")
 
         if env in STRICT_ENVS:
             for field_name, unsafe_value in _UNSAFE_DEFAULTS.items():

@@ -97,8 +97,8 @@ def short_limits(monkeypatch) -> None:
     monkeypatch.setattr(bounded_connection, "ANSWER_LIMIT", 1)
 
 
-def _database(port: int) -> Database:
-    config = DatabaseConfig.from_env("prod", ENGINE)
+def _database(port: int, ssl_mode: str = "disable") -> Database:
+    config = DatabaseConfig.from_env("prod", ENGINE, ssl_mode=ssl_mode)
     if ENGINE == "postgresql":
         config.connect_args |= {"timeout": 0.5, "command_timeout": 1}
     options = server_options() | {"database_host": "127.0.0.1", "database_port": port}
@@ -176,6 +176,19 @@ async def test_the_next_query_replaces_a_connection_that_died_in_the_pool(
 
     assert await _finish(lambda: _select_one(database)) == 1
     assert await _only_the_pool_is_open(database, proxy)
+
+
+@pytest.mark.skipif(ENGINE != "mysql", reason="not every PostgreSQL here has TLS")
+async def test_a_dead_encrypted_connection_is_closed_at_once(proxy: Proxy):
+    server = server_options()
+    port = await proxy.start(server["database_host"], server["database_port"])
+    database = _database(port, ssl_mode="require")
+    await _select_one(database)
+    proxy.drop_open_connections()
+
+    assert await _finish(lambda: _select_one(database)) == 1
+    assert await _only_the_pool_is_open(database, proxy)
+    await database.dispose()
 
 
 async def test_one_dead_connection_renews_the_whole_pool(
