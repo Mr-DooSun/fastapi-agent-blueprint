@@ -93,8 +93,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Every extra a test skips itself without (#517). Without pydantic-ai, about
+      # 100 tests of the agent paths never ran, and a module skipped at import
+      # counts as one skip however many tests it holds. The install without extras
+      # is covered by the minimal-install job.
       - name: Install dependencies
-        run: uv sync --locked --group dev --extra admin --extra aws --extra mcp
+        run: uv sync --locked --group dev --extra admin --extra aws --extra mcp --extra pydantic-ai --extra pydantic-ai-duckduckgo --extra otel --extra sqs --extra rabbitmq
 
       - name: Run tests
         env:
@@ -126,7 +130,8 @@ jobs:
   # Minimal-install boot regression: confirm the app boots and serves /api/health
   # with only core deps installed (no admin / aws / sqs / pydantic-ai extras).
   # This is the acceptance guard for #101's "optional extra uninstall → still
-  # boots" promise, extended by #104 for the admin + aws extras.
+  # boots" promise, extended by #104 for the admin + aws extras. It also runs the
+  # tests that take another path when an extra is missing: the test job has them all.
   minimal-install:
     runs-on: ubuntu-latest
     steps:
@@ -155,7 +160,14 @@ jobs:
           DATABASE_HOST: unused
           DATABASE_PORT: "0"
           BROKER_TYPE: inmemory
-        run: uv run pytest tests/integration/_core/test_minimal_install.py -v --tb=short
+        run: >-
+          uv run pytest -v --tb=short
+          tests/integration/_core/test_minimal_install.py
+          tests/integration/_core/infrastructure/test_optional_infra.py
+          tests/integration/classification/test_classification_stub_fallback.py
+          tests/integration/research_assistant/test_research_assistant_stub_fallback.py
+          tests/unit/_core/infrastructure/agent/test_agent_registry.py
+          tests/unit/_core/infrastructure/embedding/test_pydantic_ai_embedding_adapter.py
 
   # #333: pyright and pip-audit were declared dev dependencies with zero
   # invocation sites, and the mypy pre-commit hook is `stages: [manual]` so the
