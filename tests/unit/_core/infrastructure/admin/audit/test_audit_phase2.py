@@ -31,6 +31,7 @@ from src._core.infrastructure.admin.permission_registry import (
 from src.user.infrastructure.database.models.user_model import (  # noqa: F401
     UserModel,
 )
+from tests.support.container_env import resolve_in_env
 
 # ── Recording fixtures ──────────────────────────────────────────────────────
 
@@ -307,33 +308,27 @@ def test_configure_audit_repository_replaces(monkeypatch):
 
 def test_scheduler_registers_audit_cleanup_task():
     """Importing the scheduler must surface the audit cleanup task's schedule
-    label so ``LabelScheduleSource`` finds it."""
-    from src._apps.worker import scheduler as scheduler_module
+    label so ``LabelScheduleSource`` finds it.
 
-    assert scheduler_module.scheduler is not None
-    # The task module must be importable and decorated — the @broker.task call
-    # is what registers the task on the broker. Direct attribute check:
-    from src._apps.worker.tasks import audit_cleanup_task as task_mod
-
-    fn = task_mod.audit_cleanup_task
-    # Taskiq stores labels on the decorated task (the wrapped object has a
-    # ``labels`` attribute mapping); the exact shape is internal, so we assert
-    # it exists with the expected ``schedule`` entry.
-    labels = getattr(fn, "labels", None) or getattr(
-        getattr(fn, "_taskiq_task", None), "labels", None
+    In a process of its own: the import boots the worker, which would point the
+    shared tasks of a booted server at the worker's database (#518)."""
+    schedules = resolve_in_env(
+        {},
+        """
+        from src._apps.worker.scheduler import scheduler
+        result = {
+            name: task.labels.get("schedule")
+            for name, task in scheduler.broker.get_all_tasks().items()
+        }
+        """,
     )
-    if labels is None:
-        # Fallback: inspect broker._tasks for the registered name.
-        from src._apps.worker.broker import broker
 
-        names = list(getattr(broker, "_tasks", {}) or {}) + list(
-            getattr(broker, "tasks", {}) or {}
-        )
-        assert any("audit_cleanup" in n for n in names), (
-            "audit_cleanup_task not registered on broker"
-        )
-    else:
-        assert "schedule" in labels
+    audit_cleanup = [
+        schedule
+        for name, schedule in schedules.items()
+        if name.endswith("._core.admin.audit_cleanup")
+    ]
+    assert audit_cleanup == [[{"cron": "0 3 * * *"}]]
 
 
 # ── Retention setting validation ────────────────────────────────────────────

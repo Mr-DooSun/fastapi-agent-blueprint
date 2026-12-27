@@ -88,7 +88,10 @@ def test_no_redirect_leaves_the_host(client, path):
         assert response.url.join(location).host == "127.0.0.1", location
 
 
-def test_the_api_keeps_its_addresses(client):
+def test_the_api_keeps_its_addresses(client, monkeypatch):
+    # FastAPI keeps the first schema it builds, and one built outside a request
+    # does not know the prefix.
+    monkeypatch.setattr(client.app, "openapi_schema", None)
     for prefix in ("", "/api"):
         assert client.get(f"{prefix}/health").status_code == 200
     assert client.get("/api/openapi.json").json()["servers"] == [{"url": "/api"}]

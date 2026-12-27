@@ -9,37 +9,45 @@ from src._core.infrastructure.admin.layout import button_loading
 
 
 class _FakeButton:
-    """Records props() calls the way NiceGUI's ui.button exposes them."""
+    """Records what is done to it, the way ui.button exposes each operation."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, enabled: bool = True) -> None:
+        self.enabled = enabled
         self.calls: list[tuple[str | None, str | None]] = []
 
     def props(self, add: str | None = None, *, remove: str | None = None):
         self.calls.append((add, remove))
         return self
 
+    def disable(self) -> None:
+        self.enabled = False
+
+    def enable(self) -> None:
+        self.enabled = True
+
 
 @pytest.mark.asyncio
-async def test_button_loading_sets_then_clears_on_success():
+async def test_button_loading_locks_then_unlocks_on_success():
     btn = _FakeButton()
     async with button_loading(btn):
-        assert btn.calls == [("loading disable", None)]
-    assert btn.calls[-1] == (None, "loading disable")
+        assert not btn.enabled
+        assert btn.calls == [("loading", None)]
+    assert btn.enabled
+    assert btn.calls[-1] == (None, "loading")
 
 
 @pytest.mark.asyncio
-async def test_button_loading_clears_on_exception():
+async def test_button_loading_unlocks_on_exception():
     btn = _FakeButton()
     with pytest.raises(ValueError):
         async with button_loading(btn):
             raise ValueError("boom")
-    # loading was set, then removed in finally despite the exception
-    assert btn.calls[0] == ("loading disable", None)
-    assert btn.calls[-1] == (None, "loading disable")
+    assert btn.enabled
+    assert btn.calls[-1] == (None, "loading")
 
 
 @pytest.mark.asyncio
-async def test_button_loading_clears_on_early_return():
+async def test_button_loading_unlocks_on_early_return():
     btn = _FakeButton()
 
     async def handler() -> None:
@@ -47,7 +55,16 @@ async def test_button_loading_clears_on_early_return():
             return  # early return inside the context
 
     await handler()
-    assert btn.calls[-1] == (None, "loading disable")
+    assert btn.enabled
+    assert btn.calls[-1] == (None, "loading")
+
+
+@pytest.mark.asyncio
+async def test_button_loading_leaves_a_disabled_button_disabled():
+    btn = _FakeButton(enabled=False)
+    async with button_loading(btn):
+        assert not btn.enabled
+    assert not btn.enabled
 
 
 def test_list_skeleton_rows_defaults_to_8():

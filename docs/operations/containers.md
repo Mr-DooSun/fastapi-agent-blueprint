@@ -53,6 +53,21 @@ processes; they differ only in the command compose gives them.
   to a non-root `app` user (uid 1001), and declares a `HEALTHCHECK` that calls
   `/health` with the interpreter (the slim base ships no `curl`).
 
+### Base images are pinned
+
+The base images, uv and the Lambda adapter in `_docker/docker.Dockerfile` and
+`deploy/aws-lambda/Dockerfile` have a version and a digest, so a commit always
+starts from the same ones. The Dockerfile syntax image (`docker/dockerfile:1`) and
+the packages that `apt-get` installs are not pinned. Rebuilding does not update
+the base image or its operating system fixes. Dependabot opens a pull request with new digests once a
+month (`.github/dependabot.yml`); a new Python minor version stays a manual
+change. In a fork, check that Dependabot version updates are enabled, or look up
+a digest yourself:
+
+```bash
+docker buildx imagetools inspect python:3.12-slim-bookworm
+```
+
 ### Configuration is never baked in
 
 The old image did `COPY _env/${ENV}.env /app/.env` with `ARG ENV=prod`. Only
@@ -158,7 +173,12 @@ posture. At minimum:
   [`../reference.md`](../reference.md) for the full settings surface.
 - Point `DATABASE_*` at managed infrastructure and drop the `postgres` and
   `rabbitmq` services, or replace RabbitMQ with `BROKER_TYPE=sqs`.
-- Replace `ALLOWED_HOSTS` / `ALLOW_ORIGINS` — `["*"]` is a local convenience.
+- Replace `ALLOWED_HOSTS` / `ALLOW_ORIGINS` — `["*"]` is a local convenience, and
+  `stg` / `prod` refuse to start with it. Keep `127.0.0.1` in `ALLOWED_HOSTS`: the
+  image's health check calls that address, and without it the container is reported
+  unhealthy. If you cannot list every host, for example because a load balancer's
+  health check sends a changing IP address, set `ALLOWED_HOSTS_ALLOW_ANY=true`
+  together with `["*"]`; something in front of the app should then check the host.
 - Set `ADMIN_STORAGE_SECRET` and the `JWT_*` / `ADMIN_JWT_*` secrets. The admin
   realm's secret must differ from the customer realm's; a validator rejects
   realm collapse.
