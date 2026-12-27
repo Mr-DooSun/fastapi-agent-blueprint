@@ -507,6 +507,12 @@ class Settings(BaseSettings):
         default=["localhost", "127.0.0.1"],
         validation_alias="ALLOWED_HOSTS",
     )
+    # Lets stg/prod accept "*" in ALLOWED_HOSTS. For a deployment whose proxy
+    # already checks the host, or whose load balancer sends health checks with a
+    # changing IP address as Host.
+    allowed_hosts_allow_any: bool = Field(
+        default=False, validation_alias="ALLOWED_HOSTS_ALLOW_ANY"
+    )
     allow_origins: list[str] = Field(
         default=["*"],
         validation_alias="ALLOW_ORIGINS",
@@ -642,6 +648,15 @@ class Settings(BaseSettings):
                         f"'{default_value}' in '{self.env}' environment",
                         stacklevel=2,
                     )
+
+            if self.database_echo:
+                warnings.warn(
+                    "Settings: [database_echo] DATABASE_ECHO=true in "
+                    f"'{self.env}' environment writes every SQL statement and its "
+                    "values to the log, personal data and password hashes included. "
+                    "Unset it when you are done debugging",
+                    stacklevel=2,
+                )
 
         if self.jwt_algorithm != "HS256":
             errors.append(
@@ -994,6 +1009,17 @@ class Settings(BaseSettings):
                 "[allow_origins] ALLOW_ORIGINS must not contain '*' in "
                 f"'{self.env}' (wildcard origin with allow_credentials=True is "
                 "unsafe). Set an explicit origin allowlist."
+            )
+
+        if (
+            env in STRICT_ENVS
+            and "*" in self.allowed_hosts
+            and not self.allowed_hosts_allow_any
+        ):
+            errors.append(
+                "[allowed_hosts] ALLOWED_HOSTS must not contain '*' in "
+                f"'{self.env}' (it turns the Host header check off). List each host, "
+                "or set ALLOWED_HOSTS_ALLOW_ANY=true to accept any."
             )
 
         if "*" in self.mcp_allowed_hosts or "*" in self.mcp_allowed_origins:

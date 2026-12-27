@@ -21,8 +21,16 @@ class _Recorder:
 
 
 class _Button:
+    enabled = True
+
     def props(self, *args: Any, **kwargs: Any) -> Any:
         return self
+
+    def disable(self) -> None:
+        self.enabled = False
+
+    def enable(self) -> None:
+        self.enabled = True
 
 
 async def test_write_refused_after_permission_revoked_is_audited(monkeypatch):
@@ -61,3 +69,30 @@ async def test_write_refused_after_permission_revoked_is_audited(monkeypatch):
             "failure_reason": "PERMISSION_DENIED",
         }
     ]
+
+
+async def test_the_button_is_locked_while_the_permission_is_checked(monkeypatch):
+    button = _Button()
+    enabled_during_check: list[bool] = []
+
+    async def no_permission() -> None:
+        enabled_during_check.append(button.enabled)
+
+    monkeypatch.setattr(prompts, "_authorised_username", no_permission)
+    monkeypatch.setattr(prompts, "get_audit_logger", lambda: _Recorder())
+
+    async def unused(*_args: Any) -> None:
+        raise AssertionError("refused before this")
+
+    await prompts._run_write(  # noqa: SLF001
+        action=AdminAction.PROMPT_VERSION_SAVE,
+        name="docs_answer",
+        button=button,
+        write=unused,
+        record_id=lambda _: "unused",
+        success="unused",
+        rerender=unused,
+    )
+
+    assert enabled_during_check == [False]
+    assert button.enabled
