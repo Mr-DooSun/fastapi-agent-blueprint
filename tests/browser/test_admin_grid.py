@@ -21,14 +21,16 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-pytest.importorskip("playwright")
+# Not a plain import: pyright runs where the package is absent.
+playwright_api: Any = pytest.importorskip("playwright.sync_api")
+expect = playwright_api.expect
 pytest.importorskip("nicegui")
 
 from dotenv import dotenv_values  # noqa: E402
-from playwright.sync_api import Browser, Page, expect, sync_playwright  # noqa: E402
 
 _ROOT = Path(__file__).resolve().parents[2]
 _ADMIN = ("gridadmin", "grid-admin-password")
@@ -119,15 +121,15 @@ def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 
 @pytest.fixture(scope="module")
-def browser() -> Iterator[Browser]:
-    with sync_playwright() as playwright:
+def browser() -> Iterator[Any]:
+    with playwright_api.sync_playwright() as playwright:
         chromium = playwright.chromium.launch()
         yield chromium
         chromium.close()
 
 
 @pytest.fixture
-def page(server: str, browser: Browser) -> Iterator[Page]:
+def page(server: str, browser: Any) -> Iterator[Any]:
     """A logged-in tab."""
     context = browser.new_context(
         base_url=server, viewport={"width": 1400, "height": 900}
@@ -144,7 +146,7 @@ def page(server: str, browser: Browser) -> Iterator[Page]:
 
 
 @pytest.mark.parametrize("key", [None, "Enter"], ids=["click", "enter"])
-def test_a_list_row_opens_its_record(page: Page, key: str | None):
+def test_a_list_row_opens_its_record(page: Any, key: str | None):
     page.goto("/admin/user")
     cell = page.get_by_role("gridcell", name=_CUSTOMER, exact=True)
     expect(cell).to_be_visible(timeout=_WAIT_MS)
@@ -158,7 +160,7 @@ def test_a_list_row_opens_its_record(page: Page, key: str | None):
     expect(page.get_by_text("Grid Customer")).to_be_visible(timeout=_WAIT_MS)
 
 
-def test_an_audit_row_opens_its_detail(page: Page):
+def test_an_audit_row_opens_its_detail(page: Any):
     # The login above wrote the entry.
     page.goto("/admin/audit-log")
 
