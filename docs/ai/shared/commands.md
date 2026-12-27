@@ -80,6 +80,16 @@ make check-full    # CI-parity checks; installs the extras of CI's test job; nee
 make check-minimal # no-extra minimal-install regression
 make smoke-examples # copy-flow smoke: every example boots after cp-to-src (#260)
 
+# Admin grids in a real browser (#519). CI runs them in the `browser` job; the make
+# targets above do not install what they need. `uv sync` removes the extras and groups
+# it is not given, so name the others you use too.
+uv sync --group dev --group browser --extra admin
+uv run --no-sync playwright install chromium   # CI: --with-deps --only-shell chromium
+uv run --no-sync pytest tests/browser -v
+# Without Playwright they are skipped, and `pytest tests/browser` alone exits with 5.
+# BROWSER_TESTS_REQUIRED=1, which CI sets, makes a missing package an error instead.
+# If pytest is killed by SIGTERM or SIGKILL, the server it started keeps running.
+
 # Locust performance-test harness (#3) — headless run against a LOCAL server.
 # Start `make quickstart` first; overridable via PERF_HOST / PERF_USERS /
 # PERF_SPAWN_RATE / PERF_RUN_TIME. Illustrative only, not wired into CI.

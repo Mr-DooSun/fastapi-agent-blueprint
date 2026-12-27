@@ -32,8 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cost, with a section on Google Cloud Run. The template has not been deployed to AWS. The
   admin UI, WebSocket, the worker and the scheduler stay on a server.
 
+- CI checks the admin grids in a real browser (#519). To run the tests yourself, see
+  [the command list](docs/ai/shared/commands.md#test).
+
 ### Changed
 
+- The lock file has psycopg 3.3.11, which has wheels for Python 3.15. An install without
+  extras failed there before; the `admin` and `pydantic-ai` extras still do not install on
+  Python 3.15 (#519).
 - With `ENV=stg` or `ENV=prod`, a `*` in `ALLOWED_HOSTS` is refused unless
   `ALLOWED_HOSTS_ALLOW_ANY=true` is set (#521).
 - With `ENV=stg` or `ENV=prod`, `DATABASE_ECHO=true` gives a warning at startup, because
