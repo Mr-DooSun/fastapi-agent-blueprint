@@ -88,6 +88,8 @@ async def audit_log_page() -> None:
     load_error.set_visibility(False)
     grid_container = ui.column().classes("w-full")
     pagination_container = ui.column().classes("w-full")
+    # Outside the table, which a load redraws: a detail opened during a load stays.
+    detail_container = ui.column()
 
     for date_input in (since_input, until_input):
         date_input.on_value_change(lambda e: setattr(e.sender, "error", None))
@@ -136,16 +138,20 @@ async def audit_log_page() -> None:
         try:
             async with button_loading(apply_btn):
                 repo = get_audit_repository()
-                rows, total = await repo.list_filtered(
-                    filter_vo, page=page, page_size=_PAGE_SIZE
-                )
-                # Entries can be removed between two loads. Show the last page
-                # there is rather than an empty one past it.
-                if page > _max_page(total):
-                    page = _max_page(total)
+                rows, total = [], 0
+                for attempt in range(3):
                     rows, total = await repo.list_filtered(
                         filter_vo, page=page, page_size=_PAGE_SIZE
                     )
+                    if page <= _max_page(total):
+                        break
+                    # Entries were removed since the last load: show the last
+                    # page there is. Should they go on vanishing, the first page
+                    # is never past the end.
+                    page = _max_page(total) if attempt == 0 else 1
+            # The page was reloaded or closed: there is nothing to draw on.
+            if grid_container.is_deleted:
+                return
             drawing = True
             grid_container.clear()
             with grid_container:
@@ -158,7 +164,9 @@ async def audit_log_page() -> None:
             if drawing:
                 grid_container.clear()
             load_error.set_visibility(True)
-            await AdminErrorHandler.handle(exc, context="audit_log")
+            await _report(exc, "audit_log")
+            if grid_container.is_deleted:
+                return
         else:
             state.update(filter=filter_vo, page=page, total=total)
             load_error.set_visibility(False)
@@ -166,6 +174,13 @@ async def audit_log_page() -> None:
             loading = False
         # Not reached when the load is cancelled, so nothing is drawn then.
         _draw_pagination()
+
+    async def _report(exc: Exception, context: str) -> None:
+        """Report a failure; with the page gone it can only be logged."""
+        if grid_container.is_deleted:
+            AdminErrorHandler.log_error(exc, context=context)
+        else:
+            await AdminErrorHandler.handle(exc, context=context)
 
     def _draw_pagination() -> None:
         pagination_container.clear()
@@ -202,12 +217,17 @@ async def audit_log_page() -> None:
         try:
             repo = get_audit_repository()
             dto = await repo.get_by_id(audit_id)
+            if detail_container.is_deleted:
+                return
             if dto is None:
                 ui.notify("Audit entry not found", type="warning")
                 return
-            detail_dialog = _open_detail_dialog(dto)
+            # The dialogs of earlier rows are closed by now.
+            detail_container.clear()
+            with detail_container:
+                detail_dialog = _open_detail_dialog(dto)
         except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
-            await AdminErrorHandler.handle(exc, context="audit_log_detail")
+            await _report(exc, "audit_log_detail")
         finally:
             detail_loading = False
 
@@ -217,8 +237,11 @@ async def audit_log_page() -> None:
         ui.spinner()
         ui.label("Loading audit log...")
     await ui.context.client.connected()
+    if first_load.is_deleted:  # left before the browser connected
+        return
     await _load(state["filter"], state["page"])
-    first_load.delete()
+    if not first_load.is_deleted:
+        first_load.delete()
 
 
 # ── Helpers ─────────────────────────────────────────────────────────────────
@@ -244,6 +267,12 @@ def _parse_iso(value: str | None) -> datetime | None:
         raise ValueError(value) from exc
 
 
+def _exact_time(value: datetime) -> str:
+    """Like ``format_timestamp``, keeping the fraction of a second a bound has."""
+    fraction = f".{value.microsecond:06d}" if value.microsecond else ""
+    return format_timestamp(value) + fraction
+
+
 def _describe_filter(filter_vo: AuditLogFilter) -> str:
     """The applied filter, as the line above the table states it."""
     parts = []
@@ -256,9 +285,9 @@ def _describe_filter(filter_vo: AuditLogFilter) -> str:
     if filter_vo.result is not None:
         parts.append(f"result {filter_vo.result.value}")
     if filter_vo.since is not None:
-        parts.append(f"since {format_timestamp(filter_vo.since)} UTC")
+        parts.append(f"since {_exact_time(filter_vo.since)} UTC")
     if filter_vo.until is not None:
-        parts.append(f"before {format_timestamp(filter_vo.until)} UTC")
+        parts.append(f"before {_exact_time(filter_vo.until)} UTC")
     return "Showing: " + ("; ".join(parts) or "all entries")
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -542,3 +543,102 @@ async def test_a_failed_detail_lookup_says_so(monkeypatch):
     _click_row(screen)
     await screen.settle()
     assert len(_dialogs(screen)) == 1
+
+
+async def test_a_detail_opened_during_a_load_stays_and_can_be_reopened(monkeypatch):
+    repository = _Detail()
+    repository.lookup.set()
+    screen, _ = await _open_screen(monkeypatch, repository)
+
+    repository.gate.clear()
+    await screen.click("Next")
+    _click_row(screen)  # on the old table, while the next page loads
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    [dialog] = _dialogs(screen)
+
+    repository.gate.set()
+    await screen.settle()
+
+    assert not dialog.is_deleted, "redrawing the table left the open detail"
+    assert dialog.value
+
+    dialog.close()
+    _click_row(screen)
+    await screen.settle()
+    assert repository.lookups == 2
+    [reopened] = _dialogs(screen)
+    assert reopened.value
+
+
+async def test_entries_that_keep_vanishing_leave_a_page_that_exists(monkeypatch):
+    class _Vanishing(_Recorder):
+        totals: list[int] = []
+
+        async def list_filtered(self, filter_vo, *, page: int, page_size: int):
+            if self.totals:
+                self.total = self.totals.pop(0)
+            rows, total = await super().list_filtered(
+                filter_vo, page=page, page_size=page_size
+            )
+            return ([] if (page - 1) * page_size >= total else rows), total
+
+    repository = _Vanishing()
+    screen, _ = await _open_screen(monkeypatch, repository)
+    await screen.press("Next")
+    repository.loads.clear()
+
+    repository.totals = [100, 40, 40]  # asked for page 3, then 2, then 1
+    await screen.press("Next")
+
+    assert [page for _, page in repository.loads] == [3, 2, 1]
+    assert screen.shown() == (["Total: 40", "1 / 1"], ["None:1"])
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_leaving_during_a_slow_first_load_draws_nothing(
+    monkeypatch, caplog, fails
+):
+    repository = _Recorder()
+    repository.gate.clear()
+    repository.fail = fails
+    _serve(monkeypatch, repository)
+    logged: list[str] = []
+    monkeypatch.setattr(
+        audit_log.AdminErrorHandler,
+        "log_error",
+        lambda _exc, context="": logged.append(context),
+    )
+    client = Client(Page("/_audit_log_left_test"))
+
+    async def open_page() -> None:
+        with client:
+            await inspect.unwrap(audit_log.audit_log_page)()
+
+    opening = asyncio.create_task(open_page())
+    while not repository.loads:
+        await asyncio.sleep(0)
+    client.delete()
+    repository.gate.set()
+    await opening  # raises if the page touches what is gone
+
+    # A real failure of the query is still recorded, and nothing else is.
+    assert logged == (["audit_log"] if fails else [])
+    assert client.elements == {}
+    assert "deleted" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        ("2026-12-31T23:59:59.999999", "2026-12-31 23:59:59.999999"),
+        ("2026-12-31T23:59:59", "2026-12-31 23:59:59"),
+    ],
+)
+async def test_the_filter_line_keeps_a_fraction_of_a_second(monkeypatch, value, shown):
+    screen, _ = await _open_screen(monkeypatch, _Recorder())
+    _field(screen, "Until (ISO)").set_value(value)
+
+    await screen.press("Apply")
+
+    assert f"Showing: before {shown} UTC" in _texts(screen.client)
