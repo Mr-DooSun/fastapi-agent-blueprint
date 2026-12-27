@@ -331,7 +331,10 @@ jobs:
         run: uv run --no-sync playwright install --with-deps --only-shell chromium
 
       - name: Run browser tests
-        run: uv run --no-sync pytest tests/browser -v --tb=short
+        env:
+          # A missing package fails the job instead of skipping the tests.
+          BROWSER_TESTS_REQUIRED: "1"
+        run: uv run --no-sync pytest tests/browser -v --tb=short -rs
 
   architecture:
     runs-on: ubuntu-latest
