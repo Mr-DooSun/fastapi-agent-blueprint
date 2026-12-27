@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `authorize_action` first (see
   [the add-admin-page guide](docs/ai/shared/skills/add-admin-page.md)).
   `test_action_coverage.py` fails for a page that does not.
+- **Pass the account's username to `AdminAccountUseCase`**: `update_permissions` takes
+  `username` and `expected_permissions`, and `delete_account` takes `username`. Both raise
+  `AdminAccountGoneException` when the account no longer exists or the ID belongs to
+  another account. `update_permissions` can also raise `AdminPermissionsChangedException`.
 - **Check `ALLOWED_HOSTS` if you run with `ENV=stg` or `ENV=prod`** (#521). A `*` in the
   list now stops the start, for the worker and the MCP server too if they read the same
   settings. List each host (`*.example.com` is accepted), and keep `127.0.0.1` if you use
@@ -64,6 +68,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([ADR 069](docs/history/069-account-bound-sessions.md)).
 - Admin pages check the session and permission for every action. A refused change is
   recorded in the audit log.
+- Saving admin permissions needs them to be as the dialog shows them. If they changed since
+  it was opened, the dialog shows the current ones to review.
+- The permissions dialog lists keys that this version does not use, and they can be removed
+  there.
+- An unknown permission key can no longer be added, when creating an admin or changing its
+  permissions. One that is already stored may stay.
 - The lock file has psycopg 3.3.11, which has wheels for Python 3.15. An install without
   extras failed there before; the `admin` and `pydantic-ai` extras still do not install on
   Python 3.15 (#519).

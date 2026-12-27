@@ -135,3 +135,38 @@ class AdminSelfActionForbiddenException(BaseCustomException):
             message="Cannot perform this action on your own account",
             error_code="ADMIN_SELF_ACTION_FORBIDDEN",
         )
+
+
+class AdminAccountGoneException(BaseCustomException):
+    """The account a dialog was opened for is no longer behind its ID."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=404,
+            message="This admin account no longer exists",
+            error_code="ADMIN_ACCOUNT_GONE",
+        )
+
+
+class AdminPermissionsChangedException(BaseCustomException):
+    """The stored permissions are not the ones the edit started from."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=409,
+            message=(
+                "Permissions changed since you opened this. Review and save again."
+            ),
+            error_code="ADMIN_PERMISSIONS_CHANGED",
+        )
+
+
+class AdminUnknownPermissionException(BaseCustomException):
+    """A key that no page of this version uses, and that the account does not hold."""
+
+    def __init__(self, keys: Sequence[str]) -> None:
+        super().__init__(
+            status_code=400,
+            message="Unknown permission: " + ", ".join(keys),
+            error_code="ADMIN_UNKNOWN_PERMISSION",
+        )

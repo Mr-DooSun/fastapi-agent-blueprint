@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import pytest
 from pydantic import BaseModel
 
 from src._core.common.security import hash_password, verify_password
+from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.admin.permission_registry import AdminPermissionRegistry
 from src.admin_identity.application.use_cases.admin_account_use_case import (
     AdminAccountUseCase,
@@ -16,10 +17,13 @@ from src.admin_identity.domain.dtos.admin_identity_dto import (
     CreateAdminAccountDTO,
 )
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
+    AdminAccountGoneException,
     AdminInvalidCredentialsException,
     AdminLastAccountsGuardException,
+    AdminPermissionsChangedException,
     AdminSelfActionForbiddenException,
     AdminSetupForbiddenException,
+    AdminUnknownPermissionException,
 )
 from src.admin_identity.domain.services.admin_identity_service import (
     AdminIdentityService,
@@ -38,6 +42,8 @@ class FakeAdminRepository(FakeRepositoryBase[AdminIdentityDTO]):
         self._next_id = max((a.id for a in (admins or [])), default=0) + 1
         self.deleted_ids: list[int] = []
         self.deleted_usernames: list[str] = []
+        # A test can write here what another admin saves in between.
+        self.before_write: Callable[[], object] = lambda: None
 
     async def insert_data(self, entity: BaseModel) -> AdminIdentityDTO:
         dto = make_admin_identity_dto(id=self._next_id, **entity.model_dump())
@@ -46,6 +52,8 @@ class FakeAdminRepository(FakeRepositoryBase[AdminIdentityDTO]):
         return dto
 
     async def select_data_by_id(self, data_id: int) -> AdminIdentityDTO:
+        if data_id not in self._store:
+            raise BaseCustomException(status_code=404, message="not found")
         return self._store[data_id]
 
     async def select_data_by_username(self, username: str) -> AdminIdentityDTO | None:
@@ -64,10 +72,30 @@ class FakeAdminRepository(FakeRepositoryBase[AdminIdentityDTO]):
         self._store[data_id] = updated
         return updated
 
+    async def replace_permissions(
+        self, admin_id: int, permissions: list[str], *, username: str, expected: list
+    ) -> AdminIdentityDTO | None:
+        self.before_write()
+        stored = self._store.get(admin_id)
+        if stored is None or stored.username != username:
+            return None
+        if set(stored.permissions) != set(expected):
+            return None
+        updated = stored.model_copy(update={"permissions": permissions})
+        self._store[admin_id] = updated
+        return updated
+
+    async def delete_account(
+        self, admin_id: int, *, username: str
+    ) -> AdminIdentityDTO | None:
+        stored = self._store.get(admin_id)
+        if stored is None or stored.username != username:
+            return None
+        self.deleted_ids.append(admin_id)
+        return self._store.pop(admin_id)
+
     async def delete_data_by_data_id(self, data_id: int) -> bool:
-        self.deleted_ids.append(data_id)
-        self._store.pop(data_id, None)
-        return True
+        raise self._unsupported("delete_data_by_data_id")
 
     async def delete_data_by_username(self, username: str) -> bool:
         self.deleted_usernames.append(username)
@@ -306,7 +334,7 @@ async def test_create_first_admin_race_guard_raises_when_real_admin_exists():
 
 @pytest.mark.asyncio
 async def test_create_account_returns_new_admin_and_temp_password():
-    use_case, _, _ = _make_use_case()
+    use_case, _, _ = _make_use_case(extra_keys=("docs",))
 
     new_admin, temp_password = await use_case.create_account(
         CreateAdminAccountDTO(
@@ -344,7 +372,9 @@ async def test_delete_account_raises_on_self_delete():
     use_case, _, _ = _make_use_case([admin])
 
     with pytest.raises(AdminSelfActionForbiddenException):
-        await use_case.delete_account(admin_id=1, requesting_admin_id=1)
+        await use_case.delete_account(
+            admin_id=1, username="admin", requesting_admin_id=1
+        )
 
 
 @pytest.mark.asyncio
@@ -354,7 +384,9 @@ async def test_delete_account_raises_when_target_is_last_accounts_holder():
     use_case, _, _ = _make_use_case([admin1, admin2])
 
     with pytest.raises(AdminLastAccountsGuardException):
-        await use_case.delete_account(admin_id=1, requesting_admin_id=2)
+        await use_case.delete_account(
+            admin_id=1, username="admin1", requesting_admin_id=2
+        )
 
 
 @pytest.mark.asyncio
@@ -365,76 +397,149 @@ async def test_delete_account_succeeds_when_another_accounts_holder_remains():
     )
     use_case, repo, _ = _make_use_case([admin1, admin2])
 
-    await use_case.delete_account(admin_id=1, requesting_admin_id=2)
+    deleted = await use_case.delete_account(
+        admin_id=1, username="admin1", requesting_admin_id=2
+    )
 
-    assert 1 in repo.deleted_ids
+    assert deleted == admin1
+    assert repo.deleted_ids == [1]
+
+
+@pytest.mark.parametrize("stored", ["another account", "nothing"])
+async def test_delete_account_refuses_an_id_that_changed_hands(stored):
+    editor = make_admin_identity_dto(id=2, username="editor", permissions=["accounts"])
+    newcomer = make_admin_identity_dto(id=1, username="newcomer")
+    use_case, repo, _ = _make_use_case(
+        [editor, newcomer] if stored == "another account" else [editor]
+    )
+
+    with pytest.raises(AdminAccountGoneException):
+        await use_case.delete_account(
+            admin_id=1, username="listed", requesting_admin_id=2
+        )
+
+    assert repo.deleted_ids == []
 
 
 # ── update_permissions ─────────────────────────────────────────────────────
 
 
-@pytest.mark.asyncio
-async def test_update_permissions_strips_keys_not_in_registry():
-    admin = make_admin_identity_dto(id=1, username="admin", permissions=["accounts"])
-    use_case, _, _ = _make_use_case([admin], extra_keys=("docs",))
-
-    result = await use_case.update_permissions(
-        admin_id=1,
-        permissions=["docs", "nonexistent_page", "accounts"],
-        requesting_admin_id=2,
-    )
-
-    assert "docs" in result.permissions
-    assert "accounts" in result.permissions
-    assert "nonexistent_page" not in result.permissions
+def _two_admins(*held: str) -> list[AdminIdentityDTO]:
+    """The edited account, and another ``accounts`` holder for the last-holder rule."""
+    return [
+        make_admin_identity_dto(id=1, username="edited", permissions=list(held)),
+        make_admin_identity_dto(
+            id=2, username="editor", permissions=["accounts", "payroll"]
+        ),
+    ]
 
 
 @pytest.mark.parametrize(
     ("requested", "saved"),
     [
-        # Unchanged save: the dialog sends back only the keys it can draw.
-        (["docs"], ["docs", "billing_reports"]),
-        # Known keys are still added and removed.
-        (["docs", "user"], ["docs", "user", "billing_reports"]),
-        (["user"], ["user", "billing_reports"]),
-        ([], ["billing_reports"]),
-        # Sending a stored unknown key back does not duplicate it.
         (["docs", "billing_reports"], ["docs", "billing_reports"]),
+        (["user", "billing_reports"], ["user", "billing_reports"]),
+        # Unticked, so removed, whether this version knows the key or not.
+        (["docs"], ["docs"]),
+        ([], []),
+        (["docs", "docs"], ["docs"]),
     ],
 )
-async def test_update_permissions_keeps_stored_keys_it_does_not_know(requested, saved):
-    admin = make_admin_identity_dto(id=1, permissions=["docs", "billing_reports"])
-    # Someone else holds ``accounts``, or the last-holder guard stops the save.
-    editor = make_admin_identity_dto(id=2, permissions=["accounts"])
-    use_case, _, _ = _make_use_case([admin, editor], extra_keys=("docs", "user"))
+async def test_update_permissions_saves_exactly_what_was_ticked(requested, saved):
+    use_case, _, _ = _make_use_case(
+        _two_admins("docs", "billing_reports"), extra_keys=("docs", "user")
+    )
 
     result = await use_case.update_permissions(
-        admin_id=1, permissions=requested, requesting_admin_id=2
+        admin_id=1,
+        username="edited",
+        permissions=requested,
+        expected_permissions=["billing_reports", "docs"],  # the order does not matter
+        requesting_admin_id=2,
     )
 
     assert result.permissions == saved
 
 
-async def test_update_permissions_never_adds_a_key_it_does_not_know():
-    admin = make_admin_identity_dto(id=1, permissions=["billing_reports"])
-    other = make_admin_identity_dto(id=2, permissions=["accounts", "payroll"])
-    use_case, _, _ = _make_use_case([admin, other], extra_keys=("docs",))
+async def test_no_save_can_add_an_unknown_key():
+    """Not even one that some other account holds."""
+    use_case, repo, _ = _make_use_case(_two_admins("docs"), extra_keys=("docs",))
 
-    result = await use_case.update_permissions(
-        admin_id=1, permissions=["docs", "payroll"], requesting_admin_id=2
+    with pytest.raises(AdminUnknownPermissionException, match="payroll"):
+        await use_case.update_permissions(
+            admin_id=1,
+            username="edited",
+            permissions=["docs", "payroll"],
+            expected_permissions=["docs"],
+            requesting_admin_id=2,
+        )
+    with pytest.raises(AdminUnknownPermissionException, match="payroll"):
+        await use_case.create_account(
+            CreateAdminAccountDTO(
+                username="new",
+                full_name="New",
+                email="new@example.com",
+                permissions=["docs", "payroll"],
+            )
+        )
+
+    assert repo._store[1].permissions == ["docs"]
+    assert len(repo._store) == 2
+
+
+@pytest.mark.parametrize("when", ["before the save", "during the save"])
+async def test_a_save_does_not_undo_a_change_its_author_never_saw(when):
+    use_case, repo, _ = _make_use_case(
+        _two_admins("docs", "audit_log"), extra_keys=("docs", "user")
     )
 
-    assert result.permissions == ["docs", "billing_reports"]
+    def revoke() -> None:
+        repo._store[1] = repo._store[1].model_copy(update={"permissions": ["docs"]})
+
+    if when == "before the save":
+        revoke()
+    else:
+        repo.before_write = revoke
+
+    with pytest.raises(AdminPermissionsChangedException):
+        await use_case.update_permissions(
+            admin_id=1,
+            username="edited",
+            permissions=["docs", "audit_log", "user"],
+            expected_permissions=["docs", "audit_log"],
+            requesting_admin_id=2,
+        )
+
+    assert repo._store[1].permissions == ["docs"]
+
+
+async def test_update_permissions_refuses_an_id_that_changed_hands():
+    use_case, repo, _ = _make_use_case(_two_admins("docs"), extra_keys=("docs",))
+
+    with pytest.raises(AdminAccountGoneException):
+        await use_case.update_permissions(
+            admin_id=1,
+            username="listed",
+            permissions=["accounts"],
+            expected_permissions=["docs"],
+            requesting_admin_id=2,
+        )
+
+    assert repo._store[1].permissions == ["docs"]
 
 
 @pytest.mark.asyncio
 async def test_update_permissions_guards_self_lockout_as_last_accounts_holder():
     admin = make_admin_identity_dto(id=1, username="admin", permissions=["accounts"])
-    use_case, _, _ = _make_use_case([admin])
+    use_case, _, _ = _make_use_case([admin], extra_keys=("docs",))
 
     with pytest.raises(AdminLastAccountsGuardException):
         await use_case.update_permissions(
-            admin_id=1, permissions=["docs"], requesting_admin_id=1
+            admin_id=1,
+            username="admin",
+            permissions=["docs"],
+            expected_permissions=["accounts"],
+            requesting_admin_id=1,
         )
 
 
@@ -447,7 +552,11 @@ async def test_update_permissions_allows_self_lockout_when_another_accounts_hold
     use_case, _, _ = _make_use_case([admin1, admin2], extra_keys=("docs",))
 
     result = await use_case.update_permissions(
-        admin_id=1, permissions=["docs"], requesting_admin_id=1
+        admin_id=1,
+        username="admin1",
+        permissions=["docs"],
+        expected_permissions=["accounts"],
+        requesting_admin_id=1,
     )
 
     assert "accounts" not in result.permissions
@@ -457,11 +566,15 @@ async def test_update_permissions_allows_self_lockout_when_another_accounts_hold
 async def test_update_permissions_guards_stripping_last_accounts_holder_by_other_admin():
     admin1 = make_admin_identity_dto(id=1, username="admin1", permissions=["accounts"])
     admin2 = make_admin_identity_dto(id=2, username="admin2", permissions=["docs"])
-    use_case, _, _ = _make_use_case([admin1, admin2])
+    use_case, _, _ = _make_use_case([admin1, admin2], extra_keys=("docs",))
 
     with pytest.raises(AdminLastAccountsGuardException):
         await use_case.update_permissions(
-            admin_id=1, permissions=["docs"], requesting_admin_id=2
+            admin_id=1,
+            username="admin1",
+            permissions=["docs"],
+            expected_permissions=["accounts"],
+            requesting_admin_id=2,
         )
 
 

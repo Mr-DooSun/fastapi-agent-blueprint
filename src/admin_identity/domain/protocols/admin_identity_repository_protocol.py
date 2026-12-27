@@ -23,6 +23,31 @@ class AdminIdentityRepositoryProtocol(
         """Count admins holding the 'accounts' permission key (excluding an id)."""
         ...
 
+    async def replace_permissions(
+        self,
+        admin_id: int,
+        permissions: list[str],
+        *,
+        username: str,
+        expected: list[str],
+    ) -> AdminIdentityDTO | None:
+        """Store ``permissions`` only while the account still holds ``expected``.
+
+        One atomic step, so that of two edits that started from the same state only
+        one is stored. Returns None when the account or its permissions differ.
+        """
+        ...
+
+    async def delete_account(
+        self, admin_id: int, *, username: str
+    ) -> AdminIdentityDTO | None:
+        """Delete the account and return what was deleted.
+
+        Returns None when ``admin_id`` does not belong to ``username``: a database may
+        use the ID of a deleted row again.
+        """
+        ...
+
     async def select_all_admins(self) -> list[AdminIdentityDTO]:
         """Return all admin identities."""
         ...

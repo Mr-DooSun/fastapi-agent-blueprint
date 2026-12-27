@@ -28,7 +28,6 @@ _EXEMPT: dict[tuple[str, str], str] = {
         _APP + "accounts.py",
         "refresh_list",
     ): "runs in the page or after a checked action",
-    (_APP + "accounts.py", "open_edit_perms"): "opens a dialog with data already shown",
     (_APP + "accounts.py", "open_remove_confirm"): "opens a dialog; its button checks",
     (_APP + "agents.py", "_audit_sample"): "records a checked action",
     (

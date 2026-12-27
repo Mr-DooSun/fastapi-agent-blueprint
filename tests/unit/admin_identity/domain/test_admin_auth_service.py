@@ -61,6 +61,16 @@ class MockAdminRepository(FakeRepositoryBase[AdminIdentityDTO]):
     async def select_all_admins(self) -> list[AdminIdentityDTO]:
         raise self._unsupported("select_all_admins")
 
+    async def replace_permissions(
+        self, admin_id: int, permissions: list[str], *, username: str, expected: list
+    ) -> AdminIdentityDTO | None:
+        raise self._unsupported("replace_permissions")
+
+    async def delete_account(
+        self, admin_id: int, *, username: str
+    ) -> AdminIdentityDTO | None:
+        raise self._unsupported("delete_account")
+
 
 class MockAdminRefreshTokenRepository(FakeRepositoryBase[AdminRefreshTokenDTO]):
     def __init__(self) -> None:
