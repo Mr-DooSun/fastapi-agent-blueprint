@@ -5,7 +5,10 @@ from src._core.domain.validation import collect_unique_field_errors
 from src._core.infrastructure.persistence.rdb.base_repository import BaseRepository
 from src._core.infrastructure.persistence.rdb.database import Database
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
-from src.admin_identity.domain.dtos.admin_identity_dto import AdminIdentityDTO
+from src.admin_identity.domain.dtos.admin_identity_dto import (
+    AdminIdentityDTO,
+    is_permission_list,
+)
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
     AdminAlreadyExistsException,
 )
@@ -88,7 +91,8 @@ class AdminIdentityRepository(BaseRepository[AdminIdentityDTO]):
             return sum(
                 1
                 for r in rows
-                if "accounts" in (r.permissions or [])
+                if is_permission_list(r.permissions)
+                and "accounts" in (r.permissions or [])
                 and (exclude_admin_id is None or r.id != exclude_admin_id)
             )
 

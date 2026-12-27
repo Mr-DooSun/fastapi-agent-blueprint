@@ -495,6 +495,8 @@ body {
 }
 .admin-pagination {
   justify-content: flex-end;
+  /* Room to scroll the pager above a notice at the bottom of the window. */
+  padding-bottom: 72px;
 }
 .admin-empty-state {
   color: var(--admin-text-muted);

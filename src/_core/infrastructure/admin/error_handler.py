@@ -71,6 +71,11 @@ class AdminErrorHandler:
         return _GENERIC_MESSAGE, "negative"
 
     @staticmethod
+    def user_message(exc: Exception) -> str:
+        """What a page may show about ``exc``: the same text as its notice."""
+        return AdminErrorHandler._safe_message(exc)[0]
+
+    @staticmethod
     def log_error(exc: Exception, context: str = "") -> None:
         """Emit a structured log with actor/page context and full server-side detail."""
         error_code = getattr(exc, "error_code", None)

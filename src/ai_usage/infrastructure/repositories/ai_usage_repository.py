@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from datetime import datetime
 from typing import Any
 
@@ -32,9 +33,15 @@ class AiUsageRepository(BaseRepository[AiUsageDTO]):
             model=AiUsageModel,
             return_entity=AiUsageDTO,
         )
-        # In-process serialization keeps SQLite-based tests stable. The DB
-        # unique constraint remains the correctness boundary across processes.
-        self._insert_lock = asyncio.Lock()
+        # SQLite takes one writer at a time, and an in-memory database has a single
+        # connection that concurrent sessions would share. Elsewhere a lock would let
+        # one stalled insert hold up all others (#508). The unique constraint on
+        # ``call_id`` is what prevents duplicates, on every database.
+        self._insert_lock = (
+            asyncio.Lock()
+            if database.async_engine.dialect.name == "sqlite"
+            else contextlib.nullcontext()
+        )
 
     async def insert_usage_once(self, entity: CreateAiUsageRequest) -> AiUsageDTO:
         async with self._insert_lock:
