@@ -38,7 +38,7 @@ During the `0.x` series, MINOR bumps may introduce breaking changes with a docum
 
 - **Non-semver dependencies pinning** — the blueprint uses `>=` bounds; exact pins are your project's responsibility.
 - **Windows native** (non-WSL2) — the harness hooks use POSIX shell; Windows users should use WSL2. Contributions welcome.
-- **Downgrading** — the project does not ship downgrade migrations. Pin to a release tag if you need stability.
+- **Downgrading** — the migrations contain downgrade steps, but going back to an earlier version with them is not supported. Pin to a release tag if you need stability, and restore a backup to go back.
 
 ## Asking questions
 

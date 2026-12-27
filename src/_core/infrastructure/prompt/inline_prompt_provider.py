@@ -14,12 +14,11 @@ def inline_snapshot(name: str, default: str) -> PromptSnapshot:
 
 
 class InlinePromptProvider:
-    """Default provider: the prompt is the text shipped in code.
+    """The prompt is always the text shipped in code.
 
-    The only implementation today (``CoreContainer.prompt_provider``), so
-    every environment behaves exactly as before #447 — except that usage rows
-    now name the prompt that served the call. The planned DB-backed provider
-    (#451) replaces it in the container and falls back to it on failure.
+    The default of an agent built without a provider. ``CoreContainer.prompt_provider`` is
+    ``DbPromptProvider`` (#451), which returns the same snapshot if the database has
+    no edited version or cannot be read.
     """
 
     async def get_active(self, name: str, *, default: str) -> PromptSnapshot:
