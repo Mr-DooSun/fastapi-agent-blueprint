@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+import gc
+import weakref
 from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("nicegui")
 
-from nicegui import background_tasks, ui  # noqa: E402
+from nicegui import background_tasks, core, ui  # noqa: E402
 from nicegui.client import Client  # noqa: E402
 from nicegui.events import ClickEventArguments, handle_event  # noqa: E402
 from nicegui.page import page as Page  # noqa: E402
@@ -287,3 +289,39 @@ async def test_a_page_that_is_gone_cancels_its_question(monkeypatch):
     # A wait with a limit: a question nobody cancels would hang the test.
     await asyncio.wait(running, timeout=1)
     assert service.cancelled == ["why?"]
+
+
+async def test_a_failure_after_the_page_is_gone_is_still_logged(monkeypatch):
+    class _FailsOnTheWayOut(_SlowService):
+        async def answer_question(self, *, question: str, top_k: int):
+            try:
+                return await super().answer_question(question=question, top_k=top_k)
+            except asyncio.CancelledError:
+                raise RuntimeError("could not close the backend call") from None
+
+    async def ask_then_let_go():
+        # Returns no element and keeps no name for the client: a live reference
+        # here would let a write to the deleted page succeed.
+        ask, running, click = await _open_with(monkeypatch, _FailsOnTheWayOut())
+        await click()
+        return weakref.ref(ask.client), running
+
+    page, running = await ask_then_let_go()
+    logged: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        docs_page.AdminErrorHandler,
+        "log_error",
+        lambda exc, context="": logged.append((context, str(exc))),
+    )
+    # The notice cannot be shown either; NiceGUI takes that error.
+    monkeypatch.setattr(core.app, "handle_exception", lambda _exc: None)
+
+    client = page()
+    assert client is not None
+    client.delete()
+    del client
+    gc.collect()
+    assert page() is None, "the page's client is gone, as after a real reload"
+    await asyncio.wait(running, timeout=1)
+
+    assert ("docs_query", "could not close the backend call") in logged

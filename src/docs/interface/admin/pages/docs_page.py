@@ -96,12 +96,13 @@ async def docs_query_page() -> None:
                 )
                 answer, retrieved_count = await query
             except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
+                # Logged first: with the page gone, writing to it raises.
+                await AdminErrorHandler.handle(exc, context="docs_query")
                 _show_result_heading(question)
                 with answer_card:
                     ui.label(AdminErrorHandler.user_message(exc)).classes(
                         "text-negative"
                     )
-                await AdminErrorHandler.handle(exc, context="docs_query")
                 return
 
         _show_result_heading(question)
