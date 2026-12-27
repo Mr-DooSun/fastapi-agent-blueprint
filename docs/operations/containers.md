@@ -53,6 +53,21 @@ processes; they differ only in the command compose gives them.
   to a non-root `app` user (uid 1001), and declares a `HEALTHCHECK` that calls
   `/health` with the interpreter (the slim base ships no `curl`).
 
+### Base images are pinned
+
+The base images, uv and the Lambda adapter in `_docker/docker.Dockerfile` and
+`deploy/aws-lambda/Dockerfile` have a version and a digest, so a commit always
+starts from the same ones. The Dockerfile syntax image (`docker/dockerfile:1`) and
+the packages that `apt-get` installs are not pinned. Rebuilding does not update
+the base image or its operating system fixes. Dependabot opens a pull request with new digests once a
+month (`.github/dependabot.yml`); a new Python minor version stays a manual
+change. In a fork, check that Dependabot version updates are enabled, or look up
+a digest yourself:
+
+```bash
+docker buildx imagetools inspect python:3.12-slim-bookworm
+```
+
 ### Configuration is never baked in
 
 The old image did `COPY _env/${ENV}.env /app/.env` with `ARG ENV=prod`. Only
