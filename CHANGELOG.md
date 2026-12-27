@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-27
+
 ### Upgrading
 
+- **Upgrade if you run with `ENV=stg` or `ENV=prod`** (#491). Versions 0.3.0 to 0.12.0
+  could not connect to PostgreSQL or MySQL with these settings; 0.1.0 and 0.2.0 could
+  not with `ENV=prod`. From this version they connect, and on PostgreSQL the limits
+  meant for these environments apply for the first time: 30 seconds per statement and
+  5 minutes idle inside a transaction. Check long-running queries first.
 - **Run the migrations.** `uv run alembic upgrade head` applies the additive
   `0011_prompt_store` (tables `prompt_version`, `prompt_active`) and
   `0012_ai_usage_parent_call_id` (one nullable column on `ai_usage_log`).
@@ -22,12 +29,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Grant `agents` to the admins who should see the agent catalog** (#456). The same
   rule applies: existing admins do not receive the new key. It edits nothing, but
   "Run sample" makes real, billable LLM calls where an LLM is configured.
-- **Rolling back after a sample run hides the audit log** (#456). Versions without the
-  `AGENT_SAMPLE_RUN` action cannot read an audit entry that has it, so `/admin/audit-log`
-  shows "An unexpected error occurred" and no rows. The entries stay in the database, new
-  ones are still written, and all of them are listed again once you return to this
-  version. This applies to versions without the fix listed under Fixed below; a
-  later rollback to a version that has it shows such entries as unknown instead.
+- **Every deployment gets a new endpoint, `POST /v1/research-assistant/ask`** (#455), and
+  no setting turns it off. It needs a customer access token. Where `pydantic-ai` is
+  installed and an LLM is configured, one request normally makes four real, billable
+  LLM calls. Without `pydantic-ai` it answers `503`.
+- **Rolling back to 0.12.0 or earlier can hide the audit log** (#451, #456). Those
+  versions cannot read the new actions: saving, activating or reverting a prompt, and
+  "Run sample". Once one such entry exists, their `/admin/audit-log` shows "An unexpected
+  error occurred" and no rows. The entries stay in the database, new ones are still
+  written, and all of them are listed again once you return to this version. From this
+  version on, an action the running version does not know is shown as unknown instead
+  (#474). Saving an admin's permissions on those versions also removes that admin's
+  `prompts` and `agents` keys; grant them again after you return (#480).
 - **Check a deployment that sets `ENV` in upper or mixed case** (#492), such as `PROD` or
   `Stg`. It moves to the production settings: SQL logging off, no bound values in
   database errors, a pool of 10 + 20 instead of 5 + 10 connections per process, the
@@ -43,6 +56,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Search terms are literal** (#480). `%`, `_` and `\` no longer act as wildcards or
   escapes. Code that passed a LIKE pattern in `QueryFilter.search_query` or
   `AuditLogFilter.username_like` must build its own query.
+- **A fork's own admin pages must navigate through the new helpers** (#448). Use
+  `navigate_to()` and `link()` from `src/_core/infrastructure/admin/navigation.py`. A
+  test now fails on `ui.navigate.to`, `ui.link` and `href=` in admin code, because they
+  send a visitor of `/admin/...` to `/api/admin/...`.
 
 ### Added
 
@@ -104,27 +121,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Self-hosted prompt store with admin editing (#451, ADR 066 Decision 5).
   `/admin/prompts`, under Operations and gated by the new fixed permission key
-  `prompts`, shows each code-registered persona (`docs_answer`, `classification`)
-  with its code default beside the active version. Saving appends an immutable
-  version and is separate from activating; activating an older version is the
-  rollback, and "Revert to code default" clears the pointer. Every write is
-  audited (`PROMPT_VERSION_SAVE` / `PROMPT_ACTIVATE` / `PROMPT_REVERT`).
-  `CoreContainer.prompt_provider` is now `DbPromptProvider` — still a plain
-  Singleton, no setting: one read per call, no cache, and any store failure
-  serves the code text and logs `prompt_store_unavailable`. Calls on a stored
-  version record `prompt_source=self` and `external_prompt_ref=name@version` in the
-  `ai_usage` ledger. Migration `0011_prompt_store`. Operator guide:
+  `prompts`, shows each code-registered persona with its code default beside the active
+  version. Saving appends an immutable version and is separate from activating;
+  activating an older version is the rollback, and "Revert to code default" clears the
+  pointer. Every write is audited (`PROMPT_VERSION_SAVE` / `PROMPT_ACTIVATE` /
+  `PROMPT_REVERT`). `CoreContainer.prompt_provider` is now `DbPromptProvider` — still a
+  plain Singleton, no setting: one read per call, no cache, and any store failure serves
+  the code text and logs `prompt_store_unavailable`. Calls on a stored version record
+  `prompt_source=self` and `external_prompt_ref=name@version` in the `ai_usage` ledger.
+  Migration `0011_prompt_store`. Operator guide:
   [docs/operations/prompt-management.md](docs/operations/prompt-management.md).
 
 - Prompt provider contract (#447, ADR 066). The RAG answer agent (`docs_answer`)
   and the classifier (`classification`) now resolve their persona through
-  `PromptProviderProtocol.get_active(name, *, default)`; the only implementation,
-  `InlinePromptProvider`, serves the code text, so behaviour is unchanged. The
-  prompt-injection boundary tail stays in code and `compose_instructions` always
-  appends it last. Every call by these agents now records `prompt_name` and
-  `prompt_source=inline` in the `ai_usage` ledger — no migration. Operator
-  editing without a deploy is planned as a minimal self-hosted, DB-backed store
-  in a follow-up ticket; Langfuse was evaluated and rejected.
+  `PromptProviderProtocol.get_active(name, *, default)`. The application serves it from
+  the prompt store above and uses the code text while no stored version is active, so
+  behaviour is unchanged until an admin activates one. The prompt-injection boundary
+  tail stays in code and `compose_instructions` always appends it last. Every call by
+  these agents now records `prompt_name` and `prompt_source` in the `ai_usage` ledger:
+  `inline` for the code text, `self` for a stored version. Langfuse was evaluated and
+  rejected.
 
 ### Changed
 
@@ -142,17 +158,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The admin list search boxes search on Enter, which did nothing before, and a term
   with `&`, `#`, `+` or `%` now reaches the list unchanged, also through the
   pagination buttons (#473).
+- Clicking an audit log row opens its details again instead of dropping the page's
+  connection to the server (#448). Where no Before or After state was recorded, the
+  details show a plain `(none)` instead of text marked as an error.
+- Moving around the admin keeps the address you came in on (#448). A visit to
+  `/admin/...` was sent to `/api/admin/...` by links, buttons and redirects.
+- Admin grids keep a readable width per column and scroll sideways instead of squeezing
+  every column into the page (#448).
+- The AI Usage detail page shows the error code, duration, input and output tokens,
+  external prompt reference and trace ID of a call (#448).
+- The AI Usage list links to its summary, and the Docs list to the question page; both
+  could be opened only by typing the address (#448). A fork's list page can add its own
+  with `header_links`.
+- The dashboard chart shows all seven days, with zero on a day without rows (#448). The
+  window is now seven calendar days in UTC, today included, instead of the last 168
+  hours, so the Agent Calls figures can differ from before. The two rows of cards line
+  up, and a phone shows two cards per line.
+- On a phone the admin header stays on one line, with the username in the account menu,
+  and neither the change-password page nor a long value on a detail page makes the page
+  scroll sideways (#448).
 - One audit entry with an `action` or `result` the running version does not know no
   longer blanks `/admin/audit-log`. The list and the detail dialog show the stored
   text marked `(unknown)`, and the server logs `admin_audit_unknown_value`. Stored
   rows are not changed and writes accept only known values. This helps only when you
   roll back to a version that contains this fix; earlier versions still show no rows.
-  An unknown value cannot be picked in the Action or Result filter.
+  An unknown value cannot be picked in the Action or Result filter (#474).
 - The admin now loads behind a reverse proxy that strips `/api`: its assets and
   socket answered `404` there, and typing `/api/admin` lost the prefix on the
   trailing-slash redirect. That redirect's `Location` is now relative. `root_path`,
   the API addresses, OpenAPI and the deployment settings are unchanged. See
-  [Behind a reverse proxy](docs/operations/containers.md#behind-a-reverse-proxy).
+  [Behind a reverse proxy](docs/operations/containers.md#behind-a-reverse-proxy)
+  (#475).
 - Admin lists and detail pages show values for people (#448). Timestamps read
   `YYYY-MM-DD HH:MM:SS` under headers marked UTC, booleans `Yes` / `No`, token and
   request counts carry thousands separators, and amounts drop trailing zeros without
@@ -180,7 +216,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DATABASE_ECHO=false`, and in stg/prod, where echo is off by default. Logs written
   by earlier versions may therefore contain stored values. At `LOG_LEVEL=DEBUG` the
   SQLite driver logged them as well; it no longer does. The echo default of each
-  environment is unchanged.
+  environment is unchanged (#481).
 - With database echo off, the message of a failed query no longer contains bound values
   (#487). It keeps the error type and the statement, plus the SQLSTATE and the
   constraint, table and column names on PostgreSQL, the error number on MySQL and the
@@ -1391,7 +1427,8 @@ Quality Gate review contract, `/plan-feature` Approach Options stage,
 - ADR documentation (001-013)
 - CONTRIBUTING guide and issue templates
 
-[Unreleased]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.11.0...v0.11.1
