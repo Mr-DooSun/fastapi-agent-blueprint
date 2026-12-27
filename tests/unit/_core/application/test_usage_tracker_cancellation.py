@@ -204,7 +204,7 @@ async def test_cancelled_while_the_error_row_is_written_keeps_that_row() -> None
 
 async def test_writes_that_never_end_are_given_up_and_logged_once(monkeypatch) -> None:
     monkeypatch.setattr(usage_tracker, "_MAX_WAIT_AFTER_CANCEL_SECONDS", 0.01)
-    monkeypatch.setattr(usage_tracker, "_MAX_BACKGROUND_WRITE_SECONDS", 0.05)
+    monkeypatch.setattr(usage_tracker, "_MAX_WRITE_SECONDS", 0.05)
     recorder = _Recorder(seconds=3600)
     calls = [await _start(recorder) for _ in range(20)]
 
@@ -219,8 +219,52 @@ async def test_writes_that_never_end_are_given_up_and_logged_once(monkeypatch) -
     assert all(call.cancelled() for call in calls)
     assert recorder.rows == []
     assert [(log["event"], log["status"]) for log in logs] == [
-        ("agent_usage_record_failed", "agent_cancelled")
+        ("agent_usage_record_unconfirmed", "agent_cancelled")
     ] * 20
+
+
+@pytest.mark.parametrize("strict", [True, False])
+async def test_a_finished_call_waits_for_its_row_only_so_long(
+    monkeypatch, strict: bool
+) -> None:
+    monkeypatch.setattr(usage_tracker, "_MAX_WRITE_SECONDS", 0.05)
+    recorder = _Recorder(seconds=3600)
+
+    async def finished_call() -> str:
+        async with track_agent_usage(
+            call_id="call",
+            agent_name="agent",
+            model="gpt-test",
+            recorder=recorder,
+            strict_record=strict,
+        ):
+            answer = "answer"
+        return answer
+
+    with capture_logs() as logs:
+        call = asyncio.create_task(finished_call())
+        await asyncio.wait({call}, timeout=5)
+
+    assert call.done()
+    assert _other_tasks() == set()
+    if strict:
+        assert isinstance(call.exception(), usage_tracker.UsageRecordUnconfirmedError)
+        assert logs == []
+    else:
+        assert call.result() == "answer"
+        assert [(log["event"], log["status"]) for log in logs] == [
+            ("agent_usage_record_unconfirmed", "agent_success")
+        ]
+
+
+async def test_a_timeout_of_the_ledger_itself_is_a_failure() -> None:
+    recorder = _Recorder(error=TimeoutError("connect"))
+
+    with capture_logs() as logs, pytest.raises(ValueError):
+        async with _track(recorder):
+            raise ValueError("agent failed")
+
+    assert [log["event"] for log in logs] == ["agent_usage_record_failed"]
 
 
 async def test_background_write_keeps_its_task_alive(monkeypatch) -> None:

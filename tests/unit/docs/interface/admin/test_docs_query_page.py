@@ -3,19 +3,34 @@
 from __future__ import annotations
 
 import asyncio
+import gc
+import weakref
 from types import SimpleNamespace
 
 import pytest
 
 pytest.importorskip("nicegui")
 
-from nicegui import background_tasks, ui  # noqa: E402
+from nicegui import background_tasks, core, ui  # noqa: E402
 from nicegui.client import Client  # noqa: E402
 from nicegui.events import ClickEventArguments, handle_event  # noqa: E402
 from nicegui.page import page as Page  # noqa: E402
 
 from src._core.infrastructure.admin.theme import AdminClasses  # noqa: E402
 from src.docs.interface.admin.pages import docs_page  # noqa: E402
+
+_STARTED: list[asyncio.Task] = []
+
+
+@pytest.fixture(autouse=True)
+async def _no_question_outlives_its_test():
+    # A failed assertion can leave a question waiting. Torn down later, it would
+    # fail whichever test is running then.
+    yield
+    for task in _STARTED:
+        task.cancel()
+    await asyncio.gather(*_STARTED, return_exceptions=True)
+    _STARTED.clear()
 
 
 async def _open(monkeypatch) -> Client:
@@ -48,12 +63,17 @@ class _SlowService:
     def __init__(self, *, failing: tuple[int, ...] = ()) -> None:
         self.asked: list[str] = []
         self.release = asyncio.Event()
+        self.cancelled: list[str] = []
         self._failing = failing
 
     async def answer_question(self, *, question: str, top_k: int):
         self.asked.append(question)
         number = len(self.asked)
-        await self.release.wait()
+        try:
+            await self.release.wait()
+        except asyncio.CancelledError:
+            self.cancelled.append(question)
+            raise
         if number in self._failing:
             raise RuntimeError("query backend down")
         citation = SimpleNamespace(
@@ -79,7 +99,9 @@ async def _open_with(monkeypatch, service: _SlowService):
     monkeypatch.setattr(
         background_tasks,
         "create_or_defer",
-        lambda task, **_: running.append(asyncio.create_task(task)),
+        lambda task, **_: (
+            _STARTED.append(asyncio.create_task(task)) or running.append(_STARTED[-1])
+        ),
     )
 
     async def click() -> None:
@@ -92,6 +114,8 @@ async def _open_with(monkeypatch, service: _SlowService):
                     listener.handler,
                     ClickEventArguments(sender=ask, client=client),
                 )
+        await asyncio.sleep(0)
+        # Once more for the task the handler starts for the question.
         await asyncio.sleep(0)
 
     return ask, running, click
@@ -164,8 +188,7 @@ async def test_an_earlier_answer_is_gone_once_the_next_question_starts(monkeypat
     assert _answer_on_screen(ask) == [], "while the next question runs"
     assert AdminClasses.HIDDEN in _answer_card(ask).classes
     await finish()
-    assert _answer_on_screen(ask) == [], "after it failed"
-    assert AdminClasses.HIDDEN in _answer_card(ask).classes
+    assert not {"answer 1", "excerpt 1"} & set(_answer_on_screen(ask))
 
     await click()
     await finish()
@@ -207,5 +230,98 @@ async def test_ingested_text_may_break_anywhere(monkeypatch):
     labels = {e.text: e for e in card.descendants() if isinstance(e, ui.label)}
     # An unbroken string in any of these would push the page past the viewport;
     # CI has no browser to measure that.
-    for text in ("answer 1", "[source 1] (source #1)", "excerpt 1"):
+    for text in ("Question: why?", "answer 1", "[source 1] (source #1)", "excerpt 1"):
         assert "wrap-anywhere" in labels[text].classes, text
+    # Line breaks of the question and the answer are kept.
+    for text in ("Question: why?", "answer 1"):
+        assert AdminClasses.PRE in labels[text].classes, text
+
+
+def _question_box(ask: ui.button) -> ui.textarea:
+    return next(e for e in ask.client.elements.values() if isinstance(e, ui.textarea))
+
+
+async def test_the_answer_names_the_question_it_answers(monkeypatch):
+    service = _SlowService()
+    ask, running, click = await _open_with(monkeypatch, service)
+
+    await click()
+    _question_box(ask).set_value("typed while waiting")
+    service.release.set()
+    await asyncio.gather(*running)
+
+    assert _answer_on_screen(ask)[:3] == ["Question: why?", "Answer", "answer 1"]
+
+
+async def test_a_failure_stays_until_the_next_question(monkeypatch):
+    service = _SlowService(failing=(1,))
+    service.release.set()
+    ask, running, click = await _open_with(monkeypatch, service)
+    monkeypatch.setattr(ui, "notify", lambda *_, **__: None)
+
+    await click()
+    await asyncio.gather(*running)
+
+    # The safe message, never the exception text.
+    assert _answer_on_screen(ask) == [
+        "Question: why?",
+        "An unexpected error occurred. Please try again later.",
+    ]
+
+    _question_box(ask).set_value("again")
+    await click()
+    await asyncio.gather(*running)
+    assert _answer_on_screen(ask)[:2] == ["Question: again", "Answer"]
+
+
+async def test_a_page_that_is_gone_cancels_its_question(monkeypatch):
+    service = _SlowService()
+    ask, running, click = await _open_with(monkeypatch, service)
+    await click()
+
+    # A dropped connection alone does not delete the page.
+    for handler in ask.client.disconnect_handlers:
+        ask.client.safe_invoke(handler)
+    await asyncio.sleep(0)
+    assert service.cancelled == []
+
+    ask.client.delete()
+    # A wait with a limit: a question nobody cancels would hang the test.
+    await asyncio.wait(running, timeout=1)
+    assert service.cancelled == ["why?"]
+
+
+async def test_a_failure_after_the_page_is_gone_is_still_logged(monkeypatch):
+    class _FailsOnTheWayOut(_SlowService):
+        async def answer_question(self, *, question: str, top_k: int):
+            try:
+                return await super().answer_question(question=question, top_k=top_k)
+            except asyncio.CancelledError:
+                raise RuntimeError("could not close the backend call") from None
+
+    async def ask_then_let_go():
+        # Returns no element and keeps no name for the client: a live reference
+        # here would let a write to the deleted page succeed.
+        ask, running, click = await _open_with(monkeypatch, _FailsOnTheWayOut())
+        await click()
+        return weakref.ref(ask.client), running
+
+    page, running = await ask_then_let_go()
+    logged: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        docs_page.AdminErrorHandler,
+        "log_error",
+        lambda exc, context="": logged.append((context, str(exc))),
+    )
+    # The notice cannot be shown either; NiceGUI takes that error.
+    monkeypatch.setattr(core.app, "handle_exception", lambda _exc: None)
+
+    client = page()
+    assert client is not None
+    client.delete()
+    del client
+    gc.collect()
+    assert page() is None, "the page's client is gone, as after a real reload"
+    await asyncio.wait(running, timeout=1)
+
+    assert ("docs_query", "could not close the backend call") in logged
