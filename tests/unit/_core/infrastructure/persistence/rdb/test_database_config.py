@@ -49,6 +49,20 @@ def test_the_waits_are_bounded(env: str):
     assert DatabaseConfig.from_env(env, "sqlite").bounded_waits is False
 
 
+def test_the_session_names_its_process():
+    postgresql = DatabaseConfig.from_env("prod", application_name="worker")
+    mysql = DatabaseConfig.from_env("prod", "mysql", application_name="worker")
+    default = DatabaseConfig.from_env("prod")
+
+    def name(config: DatabaseConfig) -> str:
+        return config.connect_args["server_settings"]["application_name"]
+
+    assert name(postgresql) == "worker"
+    assert mysql.connect_args["program_name"] == "worker"
+    # Also shows that the first call left the shared settings alone.
+    assert name(default) == "server_api"
+
+
 def test_the_client_waits_longer_than_the_server_works():
     """Otherwise a slow query costs its connection instead of ending with an error."""
     options = DatabaseConfig.from_env("prod", "postgresql").connect_args
