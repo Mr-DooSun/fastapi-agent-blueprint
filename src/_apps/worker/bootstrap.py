@@ -1,7 +1,7 @@
 import importlib
 
 import structlog
-from taskiq import AsyncBroker
+from taskiq import AsyncBroker, TaskiqEvents, TaskiqState
 
 from src._apps.worker.broker import container
 from src._apps.worker.di.container import create_worker_container
@@ -24,6 +24,7 @@ from src._core.infrastructure.notification.taskiq_middleware import (
 )
 from src._core.infrastructure.observability.otel_bootstrap import (
     maybe_configure_otel,
+    shutdown_otel,
 )
 
 _logger = structlog.stdlib.get_logger("src._apps.worker.bootstrap")
@@ -32,6 +33,7 @@ _logger = structlog.stdlib.get_logger("src._apps.worker.bootstrap")
 def bootstrap_app(app: AsyncBroker) -> None:
     _configure_logging_pipeline()
     maybe_configure_otel(settings, service_name="fastapi-agent-blueprint-worker")
+    app.add_event_handler(TaskiqEvents.WORKER_SHUTDOWN, _send_last_spans)
     # ORDER IS LOAD-BEARING, and not for a stylistic reason. ``wire()`` adds a
     # ``__self__`` provider to the container it is called on. After that, handing
     # that container to a domain container's ``DependenciesContainer`` raises
@@ -66,6 +68,10 @@ def _configure_logging_pipeline() -> None:
         log_level=settings.log_level,
         json_logs=settings.effective_log_json,
     )
+
+
+async def _send_last_spans(_state: TaskiqState) -> None:
+    await shutdown_otel()
 
 
 def install_task_middleware(app: AsyncBroker, *, error_notifier_provider) -> None:
