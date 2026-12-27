@@ -6,6 +6,7 @@ from httpx import ASGITransport, AsyncClient
 
 from src._apps.server.app import app
 from src._core.config import settings
+from src.user.interface.server.schemas.user_schema import UpdateUserRequest
 
 
 def _client() -> AsyncClient:
@@ -150,6 +151,7 @@ async def test_expired_refresh_token_returns_401():
             "exp": now - timedelta(days=1),
             "iss": settings.jwt_issuer,
             "aud": settings.jwt_audience,
+            "crd": "any",
         },
         settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
@@ -176,3 +178,31 @@ async def test_refresh_token_cannot_access_user_endpoint():
 
     assert response.status_code == 401
     assert response.json()["errorCode"] == "INVALID_TOKEN"
+
+
+@pytest.mark.asyncio
+async def test_a_password_change_ends_the_tokens_issued_before_it():
+    async with _client() as client:
+        old = await _register(client, "newpw")
+        service = app.state.container.user_container.user_service()
+        await service.update_data_by_data_id(
+            data_id=old["user"]["id"], entity=UpdateUserRequest(password="changed")
+        )
+
+        me = await client.get(
+            "/v1/auth/me", headers={"Authorization": f"Bearer {old['accessToken']}"}
+        )
+        refresh = await client.post(
+            "/v1/auth/refresh", json={"refreshToken": old["refreshToken"]}
+        )
+        login = await client.post(
+            "/v1/auth/login", json={"username": "authnewpw", "password": "changed"}
+        )
+        me_again = await client.get(
+            "/v1/auth/me",
+            headers={"Authorization": f"Bearer {login.json()['data']['accessToken']}"},
+        )
+
+    assert (me.status_code, me.json()["errorCode"]) == (401, "INVALID_TOKEN")
+    assert (refresh.status_code, refresh.json()["errorCode"]) == (401, "INVALID_TOKEN")
+    assert me_again.status_code == 200

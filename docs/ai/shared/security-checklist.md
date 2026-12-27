@@ -61,6 +61,12 @@ Check router files and configuration files:
     `tests/unit/_core/infrastructure/admin/test_route_coverage.py` enforces this invariant (IC-155-4).
     `/admin/error` is exempt because a critical error may itself be a DB/auth outage and the gate
     hits the DB; it exposes no sensitive data (IC-195-1).
+- [ ] [Always][BLOCKING] Page actions repeat the access check
+  - Check: every handler on an admin page that reads or writes data calls `authorize_action(session, page_key=...)`
+    before its first other `await`, inside its button lock, and returns when it gets `None`. Writes pass `audit=`.
+    An open page outlives the session, permission or account it was opened with.
+  - `tests/unit/_core/infrastructure/admin/test_action_coverage.py` enforces this. Verify that the reason of
+    each entry in its `_EXEMPT` list still holds.
 - [ ] [Always][HIGH] A dashboard section does not exceed the permission scope of its subject
   - Applies to `/admin/` and any other page guarded by `require_auth_allowlisted()`, which
     authenticates **without** checking page permissions — so every section on such a page is
@@ -109,6 +115,8 @@ Check router files and configuration files:
   - Detection condition: Check **project-dna.md section 8** "JWT/Authentication" status -> [SKIP] if "not implemented"
   - Grep: `algorithm.*=.*HS256` -> verify RS256 recommendation
   - Grep: `exp.*timedelta` -> verify expiration time appropriateness
+- [ ] [When applicable][HIGH] A token or session is matched against the account's current credential (ADR 069)
+  - Check: code that resolves `sub` or a stored user ID to an account calls `matches_credential`, or compares `AdminSessionDTO.credential`, before it trusts the account. An ID alone is not enough: a database may use the ID of a deleted row again
 
 ### RBAC
 - [ ] [When applicable][MEDIUM] Role-based access control verified

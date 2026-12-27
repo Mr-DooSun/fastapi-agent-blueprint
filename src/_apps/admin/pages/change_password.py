@@ -5,6 +5,7 @@ from src._core.infrastructure.admin.audit import AdminAction, AuditResult
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
 from src._core.infrastructure.admin.auth import (
     AdminAuthProvider,
+    authorize_action,
     get_admin_account_use_case,
     require_auth_allowlisted,
 )
@@ -67,6 +68,13 @@ async def change_password_page():
                 return
 
             async with button_loading(change_btn):
+                if not await authorize_action(
+                    session,
+                    page_key=None,
+                    audit=AdminAction.PASSWORD_CHANGE,
+                    record_id=str(session.user_id),
+                ):
+                    return
                 try:
                     await get_admin_account_use_case().change_password(
                         admin_id=session.user_id,

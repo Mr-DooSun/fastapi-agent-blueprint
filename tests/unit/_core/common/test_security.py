@@ -151,3 +151,15 @@ async def test_verify_or_dummy_tolerates_a_malformed_digest(stored):
     """A corrupted stored value must fail closed, not raise — bcrypt raises
     ValueError on a malformed salt, which would surface as a 500 on login."""
     assert await security.verify_or_dummy("guess", stored) is False
+
+
+def test_the_digest_follows_the_stored_hash_and_the_key():
+    """The same password hashed again is another credential: the salt differs."""
+    first, second = security.hash_password("secret"), security.hash_password("secret")
+
+    digest = security.credential_digest(first, key="k1")
+
+    assert digest == security.credential_digest(first, key="k1")
+    assert digest != security.credential_digest(second, key="k1")
+    assert digest != security.credential_digest(first, key="k2")
+    assert first not in digest

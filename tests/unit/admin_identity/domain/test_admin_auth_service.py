@@ -200,7 +200,31 @@ async def test_customer_realm_token_is_rejected():
     customer_codec = JwtTokenCodec(
         JwtCodecConfig(**make_auth_token_config().model_dump())
     )
-    customer_token = customer_codec.encode(subject="5", token_type=ACCESS_TOKEN_TYPE)
+    customer_token = customer_codec.encode(
+        subject="5", token_type=ACCESS_TOKEN_TYPE, credential=admin.password
+    )
 
     with pytest.raises(AdminInvalidTokenException):
         await service.get_admin_from_access_token(customer_token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("username", ["same account, new password", "another account"])
+async def test_tokens_end_with_the_credential_they_were_issued_for(username):
+    """`sub` still resolves in both cases, so only the credential tells them apart."""
+    admin = make_admin_identity_dto(id=7, password=hash_password("secret"))
+    admins = MockAdminRepository([admin])
+    service = AdminAuthService(
+        admin_refresh_token_repository=MockAdminRefreshTokenRepository(),
+        admin_repository=admins,
+        token_config=make_admin_token_config(),
+    )
+    access_token, refresh_token = await service.issue_token_pair(admin)
+    admins._admins[7] = admin.model_copy(
+        update={"username": username, "password": hash_password("secret")}
+    )
+
+    with pytest.raises(AdminInvalidTokenException):
+        await service.get_admin_from_access_token(access_token)
+    with pytest.raises(AdminInvalidTokenException):
+        await service.rotate_refresh_token(refresh_token)

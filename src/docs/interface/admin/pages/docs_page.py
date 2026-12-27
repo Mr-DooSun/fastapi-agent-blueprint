@@ -5,7 +5,7 @@ import asyncio
 from nicegui import ui
 
 from src._core.domain.dtos.rag import QueryAnswerDTO
-from src._core.infrastructure.admin.auth import require_auth
+from src._core.infrastructure.admin.auth import authorize_action, require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import (
     AdminErrorHandler,
@@ -88,6 +88,10 @@ async def docs_query_page() -> None:
         answer_card.classes(add=AdminClasses.HIDDEN)
         async with button_loading(ask_btn):
             try:
+                if not await authorize_action(session, page_key="docs"):
+                    return
+                if answer_card.is_deleted:  # left during the check
+                    return
                 service = docs_admin_page._get_extra_service("query")
                 query = asyncio.create_task(
                     service.answer_question(

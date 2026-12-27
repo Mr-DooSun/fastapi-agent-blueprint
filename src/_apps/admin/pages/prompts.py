@@ -27,7 +27,7 @@ from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.audit import AdminAction, AuditResult
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
-from src._core.infrastructure.admin.auth import require_auth
+from src._core.infrastructure.admin.auth import authorize_action, require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import (
     AdminErrorHandler,
@@ -40,6 +40,7 @@ from src._core.infrastructure.prompt.registry import (
     registered_prompts,
 )
 from src._core.infrastructure.prompt.service import PromptStoreService
+from src.admin_identity.domain.dtos.admin_identity_dto import AdminSessionDTO
 
 _PAGE_KEY = "prompts"
 
@@ -80,10 +81,10 @@ async def prompts_page() -> None:
         return
 
     for name in sorted(prompts):
-        await _prompt_card(name, prompts[name])
+        await _prompt_card(session, name, prompts[name])
 
 
-async def _prompt_card(name: str, code_default: str) -> None:
+async def _prompt_card(session: AdminSessionDTO, name: str, code_default: str) -> None:
     holder = ui.column().classes("w-full q-mb-lg")
 
     async def render() -> None:
@@ -133,7 +134,7 @@ async def _prompt_card(name: str, code_default: str) -> None:
             with ui.row().classes("q-gutter-sm items-center"):
                 save_btn = ui.button("Save as new version").props("color=primary")
                 save_btn.on_click(
-                    lambda: _save(name, editor.value or "", save_btn, render)
+                    lambda: _save(session, name, editor.value or "", save_btn, render)
                 )
                 ui.label("Saving does not change what agents serve.").classes(
                     "text-caption"
@@ -141,7 +142,9 @@ async def _prompt_card(name: str, code_default: str) -> None:
                 if active:
                     revert_btn = ui.button("Revert to code default").props("flat")
                     revert_btn.on_click(
-                        lambda: _revert(name, expected_active, revert_btn, render)
+                        lambda: _revert(
+                            session, name, expected_active, revert_btn, render
+                        )
                     )
 
             if versions:
@@ -167,7 +170,7 @@ async def _prompt_card(name: str, code_default: str) -> None:
                             # the bound defaults.
                             btn.on_click(
                                 lambda _event, ver=v.version, b=btn: _activate(
-                                    name, ver, expected_active, b, render
+                                    session, name, ver, expected_active, b, render
                                 )
                             )
 
@@ -179,17 +182,8 @@ def _preview(text: str, limit: int = 120) -> str:
     return flat if len(flat) <= limit else flat[: limit - 1] + "…"
 
 
-async def _authorised_username() -> str | None:
-    """Re-check the permission at write time, not only at page load.
-
-    A page can stay open after the operator's permission was revoked; the
-    write must still be refused.
-    """
-    session = await require_auth(page_key=_PAGE_KEY)
-    return session.username if session else None
-
-
 async def _run_write(
+    session: AdminSessionDTO,
     *,
     action: AdminAction,
     name: str,
@@ -199,24 +193,16 @@ async def _run_write(
     success: str,
     rerender: Callable[[], Any],
 ) -> None:
-    # Locked before the first await, the permission check: a second click during
-    # it would otherwise write too.
+    # Locked before the first await, the access check: a second click during it
+    # would otherwise write too.
     async with button_loading(button):
-        username = await _authorised_username()
-        if username is None:
-            # Refused before any side effect, but still evidence: a write attempted
-            # after the permission was revoked (or a replayed event) is exactly what
-            # an investigation looks for.
-            await get_audit_logger().log(
-                action=action,
-                domain=_PAGE_KEY,
-                record_id=name,
-                result=AuditResult.FAILURE,
-                failure_reason="PERMISSION_DENIED",
-            )
+        actor = await authorize_action(
+            session, page_key=_PAGE_KEY, audit=action, record_id=name
+        )
+        if actor is None:
             return
         try:
-            result = await write(username)
+            result = await write(actor.username)
         except BaseCustomException as exc:
             await get_audit_logger().log(
                 action=action,
@@ -249,8 +235,11 @@ async def _run_write(
     await rerender()
 
 
-async def _save(name: str, content: str, button: Any, rerender) -> None:
+async def _save(
+    session: AdminSessionDTO, name: str, content: str, button: Any, rerender
+) -> None:
     await _run_write(
+        session,
         action=AdminAction.PROMPT_VERSION_SAVE,
         name=name,
         button=button,
@@ -262,9 +251,15 @@ async def _save(name: str, content: str, button: Any, rerender) -> None:
 
 
 async def _activate(
-    name: str, version: int, expected_active: int | None, button: Any, rerender
+    session: AdminSessionDTO,
+    name: str,
+    version: int,
+    expected_active: int | None,
+    button: Any,
+    rerender,
 ) -> None:
     await _run_write(
+        session,
         action=AdminAction.PROMPT_ACTIVATE,
         name=name,
         button=button,
@@ -278,9 +273,14 @@ async def _activate(
 
 
 async def _revert(
-    name: str, expected_active: int | None, button: Any, rerender
+    session: AdminSessionDTO,
+    name: str,
+    expected_active: int | None,
+    button: Any,
+    rerender,
 ) -> None:
     await _run_write(
+        session,
         action=AdminAction.PROMPT_REVERT,
         name=name,
         button=button,

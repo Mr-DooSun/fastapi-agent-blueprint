@@ -62,12 +62,8 @@ class AdminAuthService:
         return admin
 
     async def issue_token_pair(self, admin: AdminIdentityDTO) -> tuple[str, str]:
-        access_token = self._codec.encode(
-            subject=str(admin.id), token_type=ACCESS_TOKEN_TYPE
-        )
-        refresh_token = self._codec.encode(
-            subject=str(admin.id), token_type=REFRESH_TOKEN_TYPE
-        )
+        access_token = self._encode_token(admin=admin, token_type=ACCESS_TOKEN_TYPE)
+        refresh_token = self._encode_token(admin=admin, token_type=REFRESH_TOKEN_TYPE)
         payload = self._decode_token(refresh_token, expected_type=REFRESH_TOKEN_TYPE)
         await self._refresh_token_repository.insert_data(
             AdminRefreshTokenCreateDTO(
@@ -81,8 +77,9 @@ class AdminAuthService:
 
     async def get_admin_from_access_token(self, token: str) -> AdminIdentityDTO:
         payload = self._decode_token(token, expected_type=ACCESS_TOKEN_TYPE)
-        admin_id = self._admin_id_from_payload(payload)
-        return await self.get_admin_by_id(admin_id)
+        admin = await self.get_admin_by_id(self._admin_id_from_payload(payload))
+        self._require_same_credential(payload, admin)
+        return admin
 
     async def get_admin_by_id(self, admin_id: int) -> AdminIdentityDTO:
         try:
@@ -104,6 +101,7 @@ class AdminAuthService:
             if exc.status_code == 404:
                 raise AdminInvalidTokenException() from exc
             raise
+        self._require_same_credential(payload, admin)
         return await self.issue_token_pair(admin)
 
     async def revoke_all_tokens_for_admin(self, admin_id: int) -> int:
@@ -140,6 +138,17 @@ class AdminAuthService:
         if not hmac.compare_digest(token_row.token_hash, self._codec.hash_token(token)):
             raise AdminInvalidTokenException()
         return token_row
+
+    def _encode_token(self, *, admin: AdminIdentityDTO, token_type: str) -> str:
+        return self._codec.encode(
+            subject=str(admin.id), token_type=token_type, credential=admin.password
+        )
+
+    def _require_same_credential(
+        self, payload: dict[str, Any], admin: AdminIdentityDTO
+    ) -> None:
+        if not self._codec.matches_credential(payload, admin.password):
+            raise AdminInvalidTokenException()
 
     def _decode_token(self, token: str, *, expected_type: str) -> dict[str, Any]:
         try:

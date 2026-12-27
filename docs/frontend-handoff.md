@@ -116,6 +116,9 @@ The access token expires (see `expiresIn`, in seconds). Use
 without re-entering credentials. Refresh tokens are stored server-side and
 can be revoked individually via `logout`.
 
+A password change ends every access and refresh token issued before it: they answer
+`401 INVALID_TOKEN`, and the user signs in again. The admin realm works the same way.
+
 #### Admin auth — a SEPARATE token realm (ADR 049)
 
 Admin/operator identity is a distinct realm from customer (`auth`) identity.

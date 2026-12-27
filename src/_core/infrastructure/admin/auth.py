@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 from collections.abc import Callable
 from typing import Protocol
 
@@ -122,7 +123,11 @@ class AdminAuthProvider:
         return session
 
     async def refresh_session(self) -> AdminSessionDTO | None:
-        """Re-derive session from DB. Returns None if user is gone or not admin."""
+        """Re-derive the session from the DB.
+
+        Returns None if the account is gone, or if its credential is not the one
+        this browser signed in with (ADR 069).
+        """
         user_id = app.storage.user.get("user_id")
         try:
             parsed_user_id = int(user_id)  # pyright: ignore[reportArgumentType]
@@ -140,8 +145,19 @@ class AdminAuthProvider:
             _logger.exception("admin_session_refresh_failed")
             return None
 
+        if not self._signed_in_with(session.credential):
+            _logger.warning("admin_session_denied", error_code="CREDENTIAL_CHANGED")
+            return None
+
         self._write_session(session)
         return session
+
+    @staticmethod
+    def _signed_in_with(credential: str) -> bool:
+        stored = app.storage.user.get("credential")
+        if not credential or not isinstance(stored, str):
+            return False
+        return hmac.compare_digest(stored.encode(), credential.encode())
 
     @staticmethod
     def is_authenticated() -> bool:
@@ -151,25 +167,23 @@ class AdminAuthProvider:
             and app.storage.user.get("user_id") is not None
         )
 
-    @staticmethod
-    def login(session: AdminSessionDTO) -> None:
-        app.storage.user["authenticated"] = True
-        app.storage.user["user_id"] = session.user_id
-        app.storage.user["username"] = session.username
-        app.storage.user["role"] = session.role
+    @classmethod
+    def login(cls, session: AdminSessionDTO) -> None:
+        cls._write_session(session)
 
     @staticmethod
     def logout() -> None:
-        for key in ("authenticated", "user_id", "username", "role"):
+        for key in ("authenticated", "user_id", "username", "role", "credential"):
             app.storage.user.pop(key, None)
 
     @staticmethod
     def _write_session(session: AdminSessionDTO) -> None:
-        """Sync IC-155-1 keys to storage (no new keys added)."""
+        """Write the IC-155-1 keys to storage, and nothing else."""
         app.storage.user["authenticated"] = True
         app.storage.user["user_id"] = session.user_id
         app.storage.user["username"] = session.username
         app.storage.user["role"] = session.role
+        app.storage.user["credential"] = session.credential
 
 
 def configure_admin_auth_provider(provider: AdminAuthProvider) -> None:
@@ -248,3 +262,54 @@ async def require_auth_allowlisted() -> AdminSessionDTO | None:
         return None
 
     return session
+
+
+async def authorize_action(
+    opened_by: AdminSessionDTO,
+    *,
+    page_key: str | None,
+    audit: AdminAction | None = None,
+    audit_domain: str | None = None,
+    record_id: str | None = None,
+) -> AdminSessionDTO | None:
+    """Gate for what a page does after it was sent: run the page's check again.
+
+    An open page outlives the session, permission or account it was opened with, and
+    another admin may have signed in to the same browser since. So every handler that
+    reads or writes data calls this before its first other ``await``, inside its
+    button lock::
+
+        async with button_loading(save_btn):
+            if not await authorize_action(session, page_key="accounts"):
+                return
+
+    ``opened_by`` is the session the page got from its own gate. ``page_key=None``
+    is for pages behind :func:`require_auth_allowlisted`.
+
+    Returns the fresh session, or None after sending the browser away. With
+    ``audit``, a refusal is recorded under the admin who opened the page, because the
+    browser may hold no session or someone else's by then.
+    """
+    if page_key is None:
+        session = await require_auth_allowlisted()
+    else:
+        session = await require_auth(page_key=page_key)
+    if session is not None:
+        if session.user_id == opened_by.user_id:
+            return session
+        navigate_to("/admin/")
+
+    _logger.warning(
+        "admin_action_denied", page_key=page_key, admin_user_id=opened_by.user_id
+    )
+    if audit is not None:
+        await get_audit_logger().log(
+            action=audit,
+            domain=audit_domain or page_key or "auth",
+            record_id=record_id,
+            result=AuditResult.FAILURE,
+            failure_reason="PERMISSION_DENIED",
+            admin_user_id=opened_by.user_id,
+            admin_username=opened_by.username,
+        )
+    return None

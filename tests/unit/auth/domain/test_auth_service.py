@@ -5,6 +5,7 @@ import jwt
 import pytest
 from pydantic import BaseModel
 
+from src._core.common.jwt_codec import REQUIRED_CLAIMS
 from src._core.common.security import hash_password
 from src.auth.domain.dtos.auth_dto import RefreshTokenCreateDTO, RefreshTokenDTO
 from src.auth.domain.exceptions.auth_exceptions import (
@@ -205,8 +206,9 @@ async def test_token_claims_do_not_include_role(auth_service, user):
             audience=token_config.audience,
             issuer=token_config.issuer,
         )
-        assert set(payload) == {"sub", "jti", "type", "iat", "exp", "iss", "aud"}
+        assert set(payload) == set(REQUIRED_CLAIMS)
         assert "role" not in payload
+        assert user.password not in payload.values()
 
 
 @pytest.mark.asyncio
@@ -254,6 +256,7 @@ async def test_expired_access_token_is_rejected(auth_service):
         "exp": now - timedelta(hours=1),
         "iss": token_config.issuer,
         "aud": token_config.audience,
+        "crd": "any",
     }
     token = jwt.encode(
         payload, token_config.secret_key, algorithm=token_config.algorithm
@@ -261,3 +264,54 @@ async def test_expired_access_token_is_rejected(auth_service):
 
     with pytest.raises(TokenExpiredException):
         await auth_service.get_user_from_access_token(token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("username", ["same account, new password", "another account"])
+async def test_tokens_end_with_the_credential_they_were_issued_for(
+    user, refresh_repo, username
+):
+    """`sub` still resolves in both cases, so only the credential tells them apart."""
+    users = MockUserRepository([user])
+    service = AuthService(
+        refresh_token_repository=refresh_repo,
+        user_repository=users,
+        token_config=make_auth_token_config(),
+    )
+    access_token, refresh_token = await service.issue_token_pair(user)
+    users._users[user.id] = user.model_copy(
+        update={"username": username, "password": hash_password("secret")}
+    )
+
+    with pytest.raises(InvalidTokenException):
+        await service.get_user_from_access_token(access_token)
+    with pytest.raises(InvalidTokenException):
+        await service.rotate_refresh_token(refresh_token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("token_type", ["access", "refresh"])
+async def test_a_token_without_the_credential_claim_is_rejected(
+    auth_service, user, token_type
+):
+    """Tokens of an earlier release do not say which credential they belong to."""
+    token_config = make_auth_token_config()
+    pair = await auth_service.issue_token_pair(user)
+    options = {
+        "algorithms": [token_config.algorithm],
+        "audience": token_config.audience,
+        "issuer": token_config.issuer,
+    }
+    payload = jwt.decode(
+        pair[token_type == "refresh"], token_config.secret_key, **options
+    )
+    del payload["crd"]
+    token = jwt.encode(
+        payload, token_config.secret_key, algorithm=token_config.algorithm
+    )
+
+    with pytest.raises(InvalidTokenException):
+        if token_type == "access":
+            await auth_service.get_user_from_access_token(token)
+        else:
+            await auth_service.rotate_refresh_token(token)

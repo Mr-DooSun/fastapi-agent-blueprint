@@ -37,7 +37,7 @@ from src._core.config import settings
 from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.audit import AdminAction, AuditResult
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
-from src._core.infrastructure.admin.auth import require_auth
+from src._core.infrastructure.admin.auth import authorize_action, require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import (
     AdminErrorHandler,
@@ -50,6 +50,7 @@ from src._core.infrastructure.admin.formatting import (
 from src._core.infrastructure.admin.layout import admin_layout, button_loading
 from src._core.infrastructure.admin.theme import EMPTY_DISPLAY, AdminClasses
 from src._core.infrastructure.agent.registry import AgentSpec, registered_agents
+from src.admin_identity.domain.dtos.admin_identity_dto import AdminSessionDTO
 
 if TYPE_CHECKING:
     # Types only: a fork without the ledger domain keeps the catalog.
@@ -122,7 +123,11 @@ async def agents_page() -> None:
                     sample = sample_runs.get(spec.name)
                     if sample is not None:
                         _sample_controls(
-                            spec.name, sample, runnable=runnable, refresh=refresh_runs
+                            session,
+                            spec.name,
+                            sample,
+                            runnable=runnable,
+                            refresh=refresh_runs,
                         )
                 with ui.column().classes("min-w-0"):
                     _diagram(spec, runnable=runnable)
@@ -185,6 +190,7 @@ def _diagram(spec: AgentSpec, *, runnable: bool) -> None:
 
 
 def _sample_controls(
+    session: AdminSessionDTO,
     name: str,
     sample: SampleRun,
     *,
@@ -192,7 +198,7 @@ def _sample_controls(
     refresh: Callable[[], Awaitable[None]],
 ) -> None:
     button = ui.button("Run sample", icon="play_arrow").props("color=primary")
-    button.on_click(lambda: _run_sample(name, sample, button, refresh))
+    button.on_click(lambda: _run_sample(session, name, sample, button, refresh))
     if not runnable:
         button.disable()
         notice = "Needs the pydantic-ai package, which is not installed on this server."
@@ -227,24 +233,27 @@ def _new_request_id() -> Iterator[str]:
 
 
 async def _run_sample(
+    opened_by: AdminSessionDTO,
     name: str,
     sample: SampleRun,
     button: Any,
     refresh: Callable[[], Awaitable[None]],
 ) -> None:
-    # Checked again here because the page can outlive the permission.
-    session = await require_auth(page_key=_PAGE_KEY)
-    if session is None:
-        await _audit_sample(name, failure_reason="PERMISSION_DENIED")
-        return
-    # No await between the check and the add, so two clicks cannot both pass.
-    if name in _running:
-        c.toast_warning(f"A sample run of {name} is already in progress.")
-        return
-    _running.add(name)
     failure: Exception | None = None
-    try:
-        async with button_loading(button):
+    async with button_loading(button):
+        if not await authorize_action(
+            opened_by,
+            page_key=_PAGE_KEY,
+            audit=AdminAction.AGENT_SAMPLE_RUN,
+            record_id=name,
+        ):
+            return
+        # No await between the check and the add, so two clicks cannot both pass.
+        if name in _running:
+            c.toast_warning(f"A sample run of {name} is already in progress.")
+            return
+        _running.add(name)
+        try:
             with _new_request_id() as request_id:
                 try:
                     await sample.run(sample.question)
@@ -255,8 +264,8 @@ async def _run_sample(
                     name,
                     failure_reason=_failure_code(failure) if failure else None,
                 )
-    finally:
-        _running.discard(name)
+        finally:
+            _running.discard(name)
 
     if button.is_deleted:
         # The operator left the page, so there is nothing left to draw on.

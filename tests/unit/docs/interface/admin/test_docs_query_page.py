@@ -38,6 +38,7 @@ async def _open(monkeypatch) -> Client:
         return SimpleNamespace(user_id=1, username="ops")
 
     monkeypatch.setattr(docs_page, "require_auth", session)
+    monkeypatch.setattr("src._core.infrastructure.admin.auth.require_auth", session)
     monkeypatch.setattr(docs_page, "admin_layout", lambda *a, **k: None)
     with Client(Page("/_docs_query_test")) as client:
         await docs_page.docs_query_page()
@@ -289,6 +290,27 @@ async def test_a_page_that_is_gone_cancels_its_question(monkeypatch):
     # A wait with a limit: a question nobody cancels would hang the test.
     await asyncio.wait(running, timeout=1)
     assert service.cancelled == ["why?"]
+
+
+async def test_a_page_left_during_the_access_check_asks_nothing(monkeypatch):
+    service = _SlowService()
+    ask, running, click = await _open_with(monkeypatch, service)
+    checking, checked = asyncio.Event(), asyncio.Event()
+
+    async def slow_check(**_kwargs):
+        checking.set()
+        await checked.wait()
+        return SimpleNamespace(user_id=1, username="ops")
+
+    monkeypatch.setattr("src._core.infrastructure.admin.auth.require_auth", slow_check)
+    await click()
+    await asyncio.wait_for(checking.wait(), timeout=1)
+
+    ask.client.delete()
+    checked.set()
+    await asyncio.wait(running, timeout=1)
+
+    assert service.asked == []
 
 
 async def test_a_failure_after_the_page_is_gone_is_still_logged(monkeypatch):

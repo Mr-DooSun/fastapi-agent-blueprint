@@ -39,9 +39,10 @@ async def _run_once(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def no_refresh() -> None: ...
 
-    monkeypatch.setattr(agents, "require_auth", signed_in)
+    monkeypatch.setattr("src._core.infrastructure.admin.auth.require_auth", signed_in)
     with Client(Page("/_agents_sample_e2e")):
         await agents._run_sample(  # noqa: SLF001
+            await signed_in(page_key="agents"),
             "research_assistant",
             agents.sample_runs["research_assistant"],
             ui.button(),

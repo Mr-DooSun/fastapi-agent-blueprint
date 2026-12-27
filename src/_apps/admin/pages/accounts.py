@@ -8,6 +8,7 @@ from src._core.infrastructure.admin.audit import (
 )
 from src._core.infrastructure.admin.audit.logger import get_audit_logger
 from src._core.infrastructure.admin.auth import (
+    authorize_action,
     get_admin_account_use_case,
     require_auth,
 )
@@ -20,6 +21,7 @@ from src._core.infrastructure.admin.layout import admin_layout, button_loading
 from src._core.infrastructure.admin.theme import AdminClasses
 from src.admin_identity.domain.dtos.admin_identity_dto import (
     AdminIdentityDTO,
+    AdminSessionDTO,
     CreateAdminAccountDTO,
 )
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
@@ -66,7 +68,7 @@ async def accounts_page():
             admins = await use_case.list_admin_accounts()
             admins_container.clear()
             with admins_container:
-                _render_admin_list(admins, session.user_id, all_keys, refresh_list)
+                _render_admin_list(admins, session, all_keys, refresh_list)
         except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
             await AdminErrorHandler.handle(exc, context="admin_accounts_refresh")
 
@@ -98,6 +100,13 @@ async def accounts_page():
                 return
             selected = [k for k, cb in perm_checkboxes.items() if cb.value]
             async with button_loading(create_btn):
+                if not await authorize_action(
+                    session,
+                    page_key="accounts",
+                    audit=AdminAction.ACCOUNT_CREATE,
+                    audit_domain="user",
+                ):
+                    return
                 try:
                     new_admin, temp_pw = await use_case.create_account(
                         CreateAdminAccountDTO(
@@ -146,11 +155,12 @@ async def accounts_page():
 
 def _render_admin_list(
     admins: list[AdminIdentityDTO],
-    requesting_admin_id: int,
+    session: AdminSessionDTO,
     all_keys: list[str],
     refresh_cb,
 ) -> None:
     use_case = get_admin_account_use_case()
+    requesting_admin_id = session.user_id
 
     for admin in admins:
         with ui.card().classes("w-full"):
@@ -197,6 +207,14 @@ def _render_admin_list(
                                 selected = [k for k, cb in perm_cbs.items() if cb.value]
                                 before_perms = list(a.permissions or [])
                                 async with button_loading(save_btn):
+                                    if not await authorize_action(
+                                        session,
+                                        page_key="accounts",
+                                        audit=AdminAction.PERMISSIONS_UPDATE,
+                                        audit_domain="user",
+                                        record_id=str(a.id),
+                                    ):
+                                        return
                                     try:
                                         updated = await use_case.update_permissions(
                                             admin_id=a.id,
@@ -267,6 +285,14 @@ def _render_admin_list(
                         # returns success so the dialog closes + refreshes only
                         # then (stays open on failure).
                         async def _on_confirm(a=a) -> bool:
+                            if not await authorize_action(
+                                session,
+                                page_key="accounts",
+                                audit=AdminAction.ACCOUNT_DELETE,
+                                audit_domain="user",
+                                record_id=str(a.id),
+                            ):
+                                return False
                             success = False
                             audit_failure_reason: str | None = None
                             try:

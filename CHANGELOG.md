@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
+- **Everyone signs in once after the upgrade**, customers and admins. In a rolling deploy,
+  tokens and sessions made by the old version are refused by the new one. Finish the
+  rollout quickly, or expect repeated sign-ins while both versions run.
+- **Pass the new arguments if your code uses these classes**: `JwtTokenCodec.encode` needs
+  `credential`, and `AdminAuthUseCase` needs `session_secret`. Code of your own that looks
+  up the account of a decoded token must also call `JwtTokenCodec.matches_credential`.
+- **Add the check to admin pages of your own**: a handler that reads or writes data calls
+  `authorize_action` first (see
+  [the add-admin-page guide](docs/ai/shared/skills/add-admin-page.md)).
+  `test_action_coverage.py` fails for a page that does not.
 - **Check `ALLOWED_HOSTS` if you run with `ENV=stg` or `ENV=prod`** (#521). A `*` in the
   list now stops the start, for the worker and the MCP server too if they read the same
   settings. List each host (`*.example.com` is accepted), and keep `127.0.0.1` if you use
@@ -49,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Access tokens, refresh tokens and admin sessions are now bound to the account's current
+  password. Changing a password ends all sessions of that account, in both realms
+  ([ADR 069](docs/history/069-account-bound-sessions.md)).
+- Admin pages check the session and permission for every action. A refused change is
+  recorded in the audit log.
 - The lock file has psycopg 3.3.11, which has wheels for Python 3.15. An install without
   extras failed there before; the `admin` and `pydantic-ai` extras still do not install on
   Python 3.15 (#519).

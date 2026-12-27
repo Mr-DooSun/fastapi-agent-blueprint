@@ -107,6 +107,29 @@ async def {name}_detail_page(record_id: int):
 > auth gate must be the route's **first statement** — enforced by
 > `tests/unit/_core/infrastructure/admin/test_route_coverage.py`.
 
+### Page actions
+
+The gate above covers opening the page. A button, dialog or filter that reads or
+writes data later must run the check again, because the session, the permission or the
+account can be gone by then:
+
+```python
+from src._core.infrastructure.admin.auth import authorize_action, require_auth
+
+async def save():
+    async with button_loading(save_btn):  # lock first: no await before it
+        if not await authorize_action(
+            session, page_key="{name}", audit=AdminAction.YOUR_ACTION, record_id=...
+        ):
+            return  # the browser is already on its way elsewhere
+        await service.save(...)
+```
+
+- `session` is what the page got from `require_auth`.
+- Pass `audit=` for actions that are audited. A refusal is then recorded too.
+- Enforced by `tests/unit/_core/infrastructure/admin/test_action_coverage.py`. A function
+  that needs no check goes into its `_EXEMPT` list with the reason.
+
 ### Custom / non-CRUD pages
 
 For summary pages, dashboard widgets, playgrounds, or write actions, do **not**

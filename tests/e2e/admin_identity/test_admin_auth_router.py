@@ -167,3 +167,30 @@ async def test_admin_login_rejects_bootstrap_admin():
 
     assert resp.status_code == 401
     assert resp.json()["errorCode"] == "INVALID_CREDENTIALS"
+
+
+@pytest.mark.asyncio
+async def test_a_password_change_ends_admin_tokens_and_browser_sessions():
+    admin_id = await _seed_real_admin("newpwadmin", "RealAdminPass123")
+    container = app.state.container.admin_identity_container
+    session_before = await container.admin_auth_use_case().get_admin_session(admin_id)
+    assert session_before.credential
+    assert session_before.credential not in repr(session_before)
+
+    async with _client() as client:
+        login = await client.post(
+            "/v1/admin/login",
+            json={"username": "newpwadmin", "password": "RealAdminPass123"},
+        )
+        header = {"Authorization": f"Bearer {login.json()['data']['accessToken']}"}
+        before = await client.get("/v1/users", headers=header)
+
+        await container.admin_identity_service().change_admin_password(
+            admin_id, "ChangedPass123"
+        )
+        after = await client.get("/v1/users", headers=header)
+
+    assert before.status_code == 200, before.text
+    assert after.status_code == 401
+    session_after = await container.admin_auth_use_case().get_admin_session(admin_id)
+    assert session_after.credential != session_before.credential

@@ -13,6 +13,9 @@ worker thread. The synchronous helpers stay for callers that are not on a loop
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+
 import anyio.to_thread
 import bcrypt
 
@@ -65,3 +68,14 @@ async def verify_or_dummy(plain_password: str, hashed_password: str | None) -> b
         await verify_password_async(plain_password, _DUMMY_DIGEST)
         return False
     return await verify_password_async(plain_password, hashed_password)
+
+
+def credential_digest(hashed_password: str, *, key: str) -> str:
+    """Keyed digest that stands for one stored password hash (ADR 069).
+
+    It changes with every password change, and two accounts never share it,
+    because bcrypt salts each hash. The key keeps the hash itself out of reach of
+    whoever can read the digest.
+    """
+    message = b"credential-digest:" + hashed_password.encode()
+    return hmac.new(key.encode(), message, hashlib.sha256).hexdigest()
