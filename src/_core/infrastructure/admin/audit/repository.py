@@ -26,6 +26,7 @@ from src._core.infrastructure.persistence.rdb.database import Database
 from src._core.infrastructure.persistence.rdb.search import contains_ignore_case
 
 _UTC = UTC
+_DELETE_BATCH_SIZE = 1000
 _logger = structlog.stdlib.get_logger(__name__)
 
 
@@ -178,16 +179,30 @@ class AdminAuditLogRepository:
         scheduler/ad-hoc callers can pass either shape without tripping
         asyncpg's "can't compare offset-naive and offset-aware" on Postgres
         (``AdminAuditLog.created_at`` is a tz-naive column — see ``_to_naive_utc``).
+
+        In batches, each committed on its own: one statement for a large backlog can
+        reach the database's time limit, and would then be rolled back on every run
+        (#510). The ids are read first because PostgreSQL has no ``DELETE ... LIMIT``.
         """
-        naive_cutoff = self._to_naive_utc(cutoff)
-        async with self._database.session() as session:
-            result = await session.execute(
-                delete(AdminAuditLog).where(AdminAuditLog.created_at < naive_cutoff)
-            )
-            await session.commit()
+        expired = (
+            select(AdminAuditLog.id)
+            .where(AdminAuditLog.created_at < self._to_naive_utc(cutoff))
+            .order_by(AdminAuditLog.created_at)
+            .limit(_DELETE_BATCH_SIZE)
+        )
+        deleted = 0
+        while True:
+            async with self._database.session() as session:
+                ids = (await session.execute(expired)).scalars().all()
+                if not ids:
+                    return deleted
+                result = await session.execute(
+                    delete(AdminAuditLog).where(AdminAuditLog.id.in_(ids))
+                )
+                await session.commit()
             # `AsyncSession.execute` is typed `Result[Any]`, but a DML statement
             # returns a `CursorResult`, which is where `rowcount` lives.
-            return cast(CursorResult, result).rowcount or 0
+            deleted += cast(CursorResult, result).rowcount or 0
 
     # ── Helpers ──────────────────────────────────────────────────────────────
 
