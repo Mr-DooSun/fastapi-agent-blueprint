@@ -34,9 +34,13 @@ ANSWER_LIMIT = 35
 class BoundedPostgresConnection(asyncpg.Connection):
     async def close(self, *, timeout: float | None = None) -> None:
         # The parent first waits, without a limit, for the server to confirm that a
-        # timed-out query was cancelled. Cancelled itself, it aborts the socket.
+        # timed-out query was cancelled. Once it waits, its own ``abort`` does nothing,
+        # so the socket has to be closed here.
         limit = CLOSE_LIMIT if timeout is None else min(timeout, CLOSE_LIMIT)
-        await asyncio.wait_for(super().close(timeout=timeout), limit)
+        try:
+            await asyncio.wait_for(super().close(timeout=timeout), limit)
+        finally:
+            self._transport.abort()
 
 
 class BoundedMySQLConnection(aiomysql.Connection):
@@ -48,6 +52,14 @@ class BoundedMySQLConnection(aiomysql.Connection):
 
     async def rollback(self) -> None:
         await self._bounded(super().rollback())
+
+    def close(self) -> None:
+        writer = self._writer
+        super().close()
+        # The socket stays open until everything is sent, and the server may have
+        # stopped reading.
+        if writer and writer.transport.get_write_buffer_size():
+            writer.transport.abort()
 
     async def ensure_closed(self) -> None:
         try:

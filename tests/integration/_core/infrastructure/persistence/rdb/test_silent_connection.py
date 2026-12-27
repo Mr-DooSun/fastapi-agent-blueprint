@@ -1,18 +1,25 @@
 """A connection that goes silent must not hold its caller (#504, #505).
 
 The proxy stands for a network device that drops a connection without closing it: it
-goes on reading what both sides send and passes nothing on. The limits are shortened
-here; ``test_database_config`` pins the real ones.
+goes on reading what both sides send and passes nothing on. It can also hold everything
+back for a while, like a server that is too busy to answer. The limits are shortened here;
+``test_database_config`` pins the real ones.
 """
 
 import asyncio
+import contextlib
+import os
+import socket
+import stat
 from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
+from sqlalchemy.pool import QueuePool
 
+from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.persistence.rdb import bounded_connection
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.database import Database
@@ -32,16 +39,26 @@ PATIENCE = 6
 class Proxy:
     def __init__(self) -> None:
         self.opened = 0
+        self.port = 0
+        self._held: set[int] = set()
+        self._go_on = asyncio.Event()
         self._dropped: set[int] = set()
         self._tasks: set[asyncio.Task] = set()
 
     async def start(self, host: str, port: int) -> int:
         self._target = (host, port)
         self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
-        return self._server.sockets[0].getsockname()[1]
+        self.port = self._server.sockets[0].getsockname()[1]
+        return self.port
 
     def drop_open_connections(self) -> None:
         self._dropped = set(range(self.opened + 1))
+
+    def hold_open_connections(self) -> None:
+        self._held = set(range(self.opened + 1))
+
+    def go_on(self) -> None:
+        self._go_on.set()
 
     async def _serve(self, reader: Any, writer: Any) -> None:
         self.opened += 1
@@ -54,6 +71,8 @@ class Proxy:
     async def _copy(self, number: int, source: Any, sink: Any) -> None:
         try:
             while data := await source.read(65536):
+                if number in self._held:
+                    await self._go_on.wait()
                 if number not in self._dropped:
                     sink.write(data)
                     await sink.drain()
@@ -116,6 +135,31 @@ async def _select_one(database: Database) -> int:
         return (await session.execute(text("SELECT 1"))).scalar_one()
 
 
+def _sockets_to(port: int) -> int:
+    """The connections to the proxy that this process holds open."""
+    count = 0
+    for name in os.listdir("/dev/fd"):
+        # Closed since, or a socket without a peer.
+        with contextlib.suppress(OSError):
+            if not stat.S_ISSOCK(os.fstat(int(name)).st_mode):
+                continue
+            with socket.socket(fileno=os.dup(int(name))) as copy:
+                peer = copy.getpeername()
+            count += isinstance(peer, tuple) and peer[1] == port
+    return count
+
+
+async def _only_the_pool_is_open(database: Database, proxy: Proxy) -> bool:
+    """No connection that the pool gave up is left. Closing may take a moment."""
+    pool = database.async_engine.pool
+    assert isinstance(pool, QueuePool)
+    for _ in range(40):
+        if _sockets_to(proxy.port) == pool.checkedin():
+            return True
+        await asyncio.sleep(0.05)
+    return False
+
+
 async def _fill_pool(database: Database, connections: int) -> None:
     async def hold() -> None:
         async with database.session() as session:
@@ -131,6 +175,7 @@ async def test_the_next_query_replaces_a_connection_that_died_in_the_pool(
     proxy.drop_open_connections()
 
     assert await _finish(lambda: _select_one(database)) == 1
+    assert await _only_the_pool_is_open(database, proxy)
 
 
 async def test_one_dead_connection_renews_the_whole_pool(
@@ -154,6 +199,36 @@ async def test_one_dead_connection_renews_the_whole_pool(
         assert await _finish(lambda: _select_one(database)) == 1
 
     assert len(failed) == 1
+    assert await _only_the_pool_is_open(database, proxy)
+
+
+async def test_a_server_that_answers_too_late_keeps_no_session(
+    database: Database, proxy: Proxy
+):
+    await _select_one(database)
+    proxy.hold_open_connections()
+
+    assert await _finish(lambda: _select_one(database)) == 1
+    proxy.go_on()
+
+    assert await _only_the_pool_is_open(database, proxy)
+
+
+async def test_a_statement_that_cannot_be_sent_leaves_no_connection_open(
+    database: Database, proxy: Proxy
+):
+    async def send() -> None:
+        async with database.session() as session:
+            await session.execute(text("SELECT 1"))
+            proxy.hold_open_connections()
+            # More than the buffers of the network take.
+            value = {"v": "x" * 20_000_000}
+            await session.execute(text("SELECT length(:v)"), value)
+
+    with pytest.raises(DatabaseException):
+        await _finish(send)
+    assert await _finish(lambda: _select_one(database)) == 1
+    assert await _only_the_pool_is_open(database, proxy)
 
 
 async def test_a_caller_that_gives_up_is_released(database: Database, proxy: Proxy):
@@ -168,6 +243,56 @@ async def test_a_caller_that_gives_up_is_released(database: Database, proxy: Pro
         await _finish(give_up)
 
 
+async def test_an_error_of_the_application_survives_a_dead_connection(
+    database: Database, proxy: Proxy
+):
+    """The rollback fails too, and must neither hang nor replace the error."""
+
+    async def fail() -> None:
+        async with database.session() as session:
+            await session.execute(text("SELECT 1"))
+            proxy.drop_open_connections()
+            raise BaseCustomException(404, "not found", "NOT_FOUND")
+
+    with pytest.raises(BaseCustomException, match="not found"):
+        await _finish(fail)
+    assert await _finish(lambda: _select_one(database)) == 1
+    assert await _only_the_pool_is_open(database, proxy)
+
+
+async def test_a_cancelled_caller_is_told_so_on_a_dead_connection(
+    database: Database, proxy: Proxy
+):
+    async def give_up() -> None:
+        async with asyncio.timeout(0.2) as limit:
+            async with database.session() as session:
+                await session.execute(text("SELECT 1"))
+                proxy.drop_open_connections()
+                await asyncio.sleep(PATIENCE)
+        assert limit.expired()
+
+    # Not the error of the rollback, which has another message.
+    with pytest.raises(TimeoutError) as caught:
+        await _finish(give_up)
+    assert isinstance(caught.value.__cause__, asyncio.CancelledError)
+
+
+@pytest.mark.skipif(ENGINE != "mysql", reason="aiomysql only")
+async def test_saying_goodbye_does_not_wait_for_a_full_buffer(
+    database: Database, proxy: Proxy
+):
+    await _select_one(database)
+    async with database.async_engine.connect() as connection:
+        driver = (await connection.get_raw_connection()).driver_connection
+        assert driver
+        proxy.hold_open_connections()
+        driver.write_packet(b"x" * 10_000_000)
+
+        await _finish(driver.ensure_closed)
+
+        assert _sockets_to(proxy.port) == 0
+
+
 async def test_a_connection_that_dies_between_two_statements(
     database: Database, proxy: Proxy
 ):
@@ -180,6 +305,7 @@ async def test_a_connection_that_dies_between_two_statements(
     with pytest.raises(DatabaseException):
         await _finish(two_statements)
     assert await _finish(lambda: _select_one(database)) == 1
+    assert await _only_the_pool_is_open(database, proxy)
 
 
 async def test_a_connection_that_dies_before_the_commit(

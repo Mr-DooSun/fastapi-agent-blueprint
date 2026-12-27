@@ -18,16 +18,19 @@ either.
 A request that reaches a limit gets a `500`, or a `503` from `/health/db`. The next one
 gets a working connection.
 
+If no answer to a `COMMIT` arrives, its result is unknown: the data may be saved or not.
+
 The limits are fixed. Split a statement that needs longer into batches, or run it outside
 the application.
 
 ### MySQL
 
 - When the client gives up, the server may go on with the statement for a while. It is
-  not committed, unless the statement was the `COMMIT` itself: then the result is unknown.
+  not committed.
 - `SELECT SLEEP(n)` returns `1` after 30 seconds instead of failing.
-- MariaDB has no equivalent of the setting for reading queries, so the 35 seconds of the
-  client apply there. MariaDB is not tested.
+- MariaDB has another setting for slow queries (`max_statement_time`), which this template
+  does not use. The 35 seconds of the client apply there to reading queries too. MariaDB
+  is not tested.
 
 ## Connections That Die Without a Word
 
@@ -35,10 +38,13 @@ A NAT gateway or load balancer can drop an idle connection without telling eithe
 Before a connection leaves the pool it is therefore checked, and a check without an answer
 within 5 seconds renews the whole pool. The request that notices it takes about 5 seconds
 longer on MySQL and 7 on PostgreSQL, and then succeeds. On PostgreSQL, each other dead
-connection in the pool costs one later request about 2 seconds.
+connection in the pool costs one later request about 2 seconds. If the server does not
+answer the new connection either, the request ends with an error after about 15 seconds on
+MySQL and 17 on PostgreSQL.
 
 If you see this often, set `DATABASE_POOL_RECYCLE` (seconds) below the idle limit of the
-network, so that old connections are replaced before they are used.
+network, so that old connections are replaced without the check. Replacing a dead one
+still takes about 2 seconds on PostgreSQL.
 
 This was measured with a proxy that silently discards all data, not with a real NAT
 gateway or load balancer.

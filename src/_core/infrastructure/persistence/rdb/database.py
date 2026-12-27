@@ -1,5 +1,6 @@
 import logging
-from collections.abc import AsyncGenerator
+import sys
+from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import quote_plus
@@ -26,6 +27,8 @@ from src._core.infrastructure.persistence.rdb.exceptions import DatabaseExceptio
 from src._core.infrastructure.persistence.rdb.sqlite_connection import (
     LockReleasingConnection,
 )
+
+_logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Driver mappings per engine
@@ -151,6 +154,24 @@ class Base(DeclarativeBase):
     pass
 
 
+async def _clean_up(step: Awaitable[None]) -> None:
+    """Await a rollback or a close. It must not replace the error that led to it.
+
+    Both fail on a dead connection, which SQLAlchemy then discards.
+    """
+    handled = sys.exception()
+    try:
+        await step
+    except Exception as error:
+        if handled is None:
+            raise
+        _logger.warning(
+            "Database clean-up failed with %s after %s",
+            type(error).__name__,
+            type(handled).__name__,
+        )
+
+
 class Database:
     def __init__(
         self,
@@ -236,11 +257,11 @@ class Database:
             # pending writes but let them propagate unchanged instead of masking
             # them as a generic 500 ``DB_INTERNAL_ERROR`` (#245).
             if session:
-                await session.rollback()
+                await _clean_up(session.rollback())
             raise
         except IntegrityError:
             if session:
-                await session.rollback()
+                await _clean_up(session.rollback())
             raise DatabaseException(
                 status_code=400,
                 message="Data integrity error",
@@ -248,7 +269,7 @@ class Database:
             )
         except Exception as e:
             if session:
-                await session.rollback()
+                await _clean_up(session.rollback())
             from src._core.config import settings
 
             raise DatabaseException(
@@ -259,7 +280,7 @@ class Database:
             )
         finally:
             if session:
-                await session.close()
+                await _clean_up(session.close())
 
     async def dispose(self) -> None:
         await self.async_engine.dispose()

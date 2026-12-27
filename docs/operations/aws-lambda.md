@@ -179,7 +179,7 @@ An instance does not notice when its connection is lost while it is frozen:
 - If the database closed the connection, the next request opens a new one.
 - If the connection was dropped silently, the next request notices it after about 7 seconds
   and opens a new one ([details](database-connections.md)). `DATABASE_POOL_RECYCLE=300`
-  avoids the wait for connections older than five minutes.
+  shortens that to about 2 seconds for connections older than five minutes.
 
 ## Cost
 
