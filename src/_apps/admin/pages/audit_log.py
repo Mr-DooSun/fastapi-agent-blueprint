@@ -17,6 +17,7 @@ from typing import Any
 
 from nicegui import ui
 
+from src._core.domain.validation import search_term_problem
 from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.audit import (
     AdminAction,
@@ -91,26 +92,37 @@ async def audit_log_page() -> None:
     # Outside the table, which a load redraws: a detail opened during a load stays.
     detail_container = ui.column()
 
-    for date_input in (since_input, until_input):
-        date_input.on_value_change(lambda e: setattr(e.sender, "error", None))
+    for checked_input in (username_input, domain_input, since_input, until_input):
+        checked_input.on_value_change(lambda e: setattr(e.sender, "error", None))
 
     def _build_filter() -> AuditLogFilter | None:
-        """The filter as typed, or ``None`` after marking each invalid date."""
+        """The filter as typed, or ``None`` after marking each invalid field."""
         dates: list[datetime | None] = []
         for date_input in (since_input, until_input):
             try:
                 dates.append(_parse_iso(date_input.value))
             except ValueError:
                 date_input.error = _INVALID_DATE
-        if len(dates) < 2:
-            return None
-        since, until = dates
-        actions = tuple(AdminAction(a) for a in (action_select.value or []))
+        username = username_input.value or ""
         domains = tuple(
             d.strip() for d in (domain_input.value or "").split(",") if d.strip()
         )
+        refused = False
+        # Both reach the database as text a person typed.
+        for text_input, terms in (
+            (username_input, (username,)),
+            (domain_input, domains),
+        ):
+            problem = next(filter(None, map(search_term_problem, terms)), None)
+            if problem:
+                text_input.error = problem
+                refused = True
+        if refused or len(dates) < 2:
+            return None
+        since, until = dates
+        actions = tuple(AdminAction(a) for a in (action_select.value or []))
         return AuditLogFilter(
-            username_like=(username_input.value or None),
+            username_like=(username or None),
             actions=actions,
             domains=domains,
             result=AuditResult(result_toggle.value) if result_toggle.value else None,

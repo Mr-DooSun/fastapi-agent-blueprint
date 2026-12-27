@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from nicegui import ui
 
 from src._core.domain.protocols.admin_service_protocol import AdminCrudServiceProtocol
+from src._core.domain.validation import search_term_problem
 from src._core.domain.value_objects.query_filter import QueryFilter
 from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.audit import AdminAction, AuditResult
@@ -124,17 +125,25 @@ class BaseAdminPage:
 
         Override individual hook methods to customize rendering.
         """
+        if search and (problem := search_term_problem(search)):
+            self._render_refused_search(problem)
+            return
+
         skeleton = self._render_list_skeleton()
         try:
             # Flush the skeleton to the client before the (slow) fetch so it is
             # actually visible during loading — not just built then replaced.
             await ui.context.client.connected()
             dtos, pagination = await self._fetch_list_data(page, search)
+            if skeleton.is_deleted:  # the page is gone: nothing to draw on
+                return
         except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
-            await AdminErrorHandler.handle(exc, context=f"{self.domain_name}_list")
+            await self._report_load_error(exc, skeleton, "list")
             return
         finally:
-            skeleton.delete()  # finally: also covers cancellation / disconnect
+            # finally: also covers cancellation
+            if not skeleton.is_deleted:
+                skeleton.delete()
 
         if self.log_reads:
             await get_audit_logger().log(
@@ -163,12 +172,16 @@ class BaseAdminPage:
             # actually visible during loading — not just built then replaced.
             await ui.context.client.connected()
             dto = await self._fetch_detail_data(record_id)
+            if skeleton.is_deleted:  # the page is gone: nothing to draw on
+                return
         except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
-            await AdminErrorHandler.handle(exc, context=f"{self.domain_name}_detail")
-            self._render_back_button()
+            if await self._report_load_error(exc, skeleton, "detail"):
+                self._render_back_button()
             return
         finally:
-            skeleton.delete()  # finally: also covers cancellation / disconnect
+            # finally: also covers cancellation
+            if not skeleton.is_deleted:
+                skeleton.delete()
 
         if self.log_reads:
             await get_audit_logger().log(
@@ -180,6 +193,23 @@ class BaseAdminPage:
 
         self.render_detail_header(record_id)
         self.render_detail_card(dto)
+
+    async def _report_load_error(
+        self, exc: Exception, skeleton: ui.element, view: str
+    ) -> bool:
+        """Report a failed load. False when the page is gone: it is only logged."""
+        context = f"{self.domain_name}_{view}"
+        if skeleton.is_deleted:
+            AdminErrorHandler.log_error(exc, context=context)
+            return False
+        await AdminErrorHandler.handle(exc, context=context)
+        return True
+
+    def _render_refused_search(self, problem: str) -> None:
+        """The list page for a term that cannot be searched: no records at all."""
+        self.render_list_header()
+        self.render_search_bar("")
+        ui.label(problem).classes("text-negative")
 
     # ── Loading skeletons ──
 
@@ -257,6 +287,9 @@ class BaseAdminPage:
         def _on_search() -> None:
             # A key event carries no value: read the box itself.
             query = (search_input.value or "").strip()
+            if problem := search_term_problem(query):
+                search_input.error = problem
+                return
             navigate_to(self._list_path(search=query))
 
         search_input = c.text_field(
@@ -268,6 +301,7 @@ class BaseAdminPage:
         # keyup, not keydown: Quasar holds the value back while a Hangul (or
         # CJK) syllable is being composed, so at keydown it can be one short.
         search_input.on("keyup.enter", _on_search)
+        search_input.on_value_change(lambda _: setattr(search_input, "error", None))
 
     def _list_path(self, *, page: int | None = None, search: str = "") -> str:
         """This list's admin path, with ``search`` encoded as a query value."""

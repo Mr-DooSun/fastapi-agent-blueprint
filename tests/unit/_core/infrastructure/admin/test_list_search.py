@@ -23,6 +23,9 @@ class _FakeInput:
         self.handlers[event] = handler
         return self
 
+    def on_value_change(self, _handler: Any) -> "_FakeInput":
+        return self
+
     def classes(self, *_: str) -> "_FakeInput":
         return self
 
