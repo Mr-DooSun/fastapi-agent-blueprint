@@ -16,10 +16,13 @@ _ENV_PROFILES: dict[str, dict[str, Any]] = {
 # Engine-specific connect_args for production-like environments (stg, prod).
 # Only the async engine gets them, so they must be names asyncpg and aiomysql
 # accept: an unknown one fails every connection.
+#
+# The server ends a statement after 30 seconds. The client waits a little longer:
+# its own limit is for a server that does not answer, and it costs the connection.
 # ---------------------------------------------------------------------------
 _PG_STRICT_CONNECT_ARGS: dict[str, Any] = {
     "timeout": 10,
-    "command_timeout": 30,
+    "command_timeout": 35,
     "server_settings": {
         "statement_timeout": "30000",
         "idle_in_transaction_session_timeout": "300000",
@@ -27,9 +30,15 @@ _PG_STRICT_CONNECT_ARGS: dict[str, Any] = {
     },
 }
 
-# aiomysql has no read or write timeout.
+# aiomysql has no read or write timeout; ``bounded_connection`` adds the limit.
+# ``max_execution_time`` covers only SELECT. MariaDB does not know it and skips a
+# comment with this version number.
 _MYSQL_STRICT_CONNECT_ARGS: dict[str, Any] = {
     "connect_timeout": 10,
+    "init_command": (
+        "SET SESSION innodb_lock_wait_timeout = 30, SESSION lock_wait_timeout = 30"
+        " /*!50708 , SESSION max_execution_time = 30000 */"
+    ),
 }
 
 
@@ -51,6 +60,8 @@ class DatabaseConfig(BaseModel):
     pool_recycle: int = 3600
     pool_pre_ping: bool = True
     connect_args: dict[str, Any] = Field(default_factory=dict)
+    # Limit every wait for the server, see ``bounded_connection``.
+    bounded_waits: bool = False
 
     @classmethod
     def from_env(
@@ -76,6 +87,7 @@ class DatabaseConfig(BaseModel):
             "pool_pre_ping": True,
             **profile,
             "connect_args": connect_args,
+            "bounded_waits": bool(connect_args),
         }
 
         # Apply explicit overrides (from DATABASE_* env vars via Settings)

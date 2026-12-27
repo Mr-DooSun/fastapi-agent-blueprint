@@ -177,10 +177,9 @@ the database allows. The template does not use RDS Proxy, and it was not tested.
 An instance does not notice when its connection is lost while it is frozen:
 
 - If the database closed the connection, the next request opens a new one.
-- If the connection was dropped silently, the next request can hang until the function
-  times out ([#505](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/505)).
-  `DATABASE_POOL_RECYCLE=300` prevents this for connections older than five minutes, not
-  for younger ones.
+- If the connection was dropped silently, the next request notices it after about 7 seconds
+  and opens a new one ([details](database-connections.md)). `DATABASE_POOL_RECYCLE=300`
+  shortens that to about 2 seconds for connections older than five minutes.
 
 ## Cost
 

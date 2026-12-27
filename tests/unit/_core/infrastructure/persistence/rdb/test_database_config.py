@@ -11,13 +11,14 @@ import aiomysql
 import asyncpg
 import pytest
 
+from src._core.infrastructure.persistence.rdb import bounded_connection
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 
 CONNECT = {"postgresql": asyncpg.connect, "mysql": aiomysql.connect}
 
 # In seconds. No connection shows that one of these is missing.
 LIMITS = {
-    "postgresql": {"timeout": 10, "command_timeout": 30},
+    "postgresql": {"timeout": 10, "command_timeout": 35},
     "mysql": {"connect_timeout": 10},
 }
 
@@ -35,4 +36,29 @@ def test_the_async_driver_accepts_every_connect_option(env: str, engine: str):
 @pytest.mark.parametrize("env", ["quickstart", "local", "dev"])
 @pytest.mark.parametrize("engine", [*CONNECT, "sqlite"])
 def test_other_environments_set_no_connect_option(env: str, engine: str):
-    assert DatabaseConfig.from_env(env, engine).connect_args == {}
+    config = DatabaseConfig.from_env(env, engine)
+
+    assert config.connect_args == {}
+    assert config.bounded_waits is False
+
+
+@pytest.mark.parametrize("env", ["stg", "prod"])
+def test_the_waits_are_bounded(env: str):
+    assert DatabaseConfig.from_env(env, "postgresql").bounded_waits is True
+    assert DatabaseConfig.from_env(env, "mysql").bounded_waits is True
+    assert DatabaseConfig.from_env(env, "sqlite").bounded_waits is False
+
+
+def test_the_client_waits_longer_than_the_server_works():
+    """Otherwise a slow query costs its connection instead of ending with an error."""
+    options = DatabaseConfig.from_env("prod", "postgresql").connect_args
+    server_limit = int(options["server_settings"]["statement_timeout"]) / 1000
+
+    assert server_limit < options["command_timeout"]
+    assert server_limit < bounded_connection.ANSWER_LIMIT
+    assert (
+        bounded_connection.CONNECT_LIMIT,
+        bounded_connection.PING_LIMIT,
+        bounded_connection.CLOSE_LIMIT,
+        bounded_connection.ANSWER_LIMIT,
+    ) == (10, 5, 2, 35)

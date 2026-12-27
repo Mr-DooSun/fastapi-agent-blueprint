@@ -1,9 +1,11 @@
 import logging
-from collections.abc import AsyncGenerator
+import sys
+from collections.abc import AsyncGenerator, Awaitable
 from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import quote_plus
 
+import structlog
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
@@ -17,11 +19,17 @@ from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.persistence.rdb.bound_value_redaction import (
     hide_bound_values_in_errors,
 )
+from src._core.infrastructure.persistence.rdb.bounded_connection import (
+    bounded_connect_args,
+    replace_silent_connections,
+)
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
 from src._core.infrastructure.persistence.rdb.sqlite_connection import (
     LockReleasingConnection,
 )
+
+_logger = structlog.stdlib.get_logger(__name__)
 
 # ---------------------------------------------------------------------------
 # Driver mappings per engine
@@ -126,7 +134,7 @@ def _engine_kwargs(
     The async SQLite engine gets its own connection class, because only there can
     a statement be cancelled: see ``LockReleasingConnection``.
     """
-    exclude: set[str] = {"echo"}
+    exclude: set[str] = {"echo", "bounded_waits"}
     if exclude_connect_args:
         exclude.add("connect_args")
     if engine == "sqlite":
@@ -145,6 +153,22 @@ def _engine_kwargs(
 
 class Base(DeclarativeBase):
     pass
+
+
+async def _clean_up_after_error(step: Awaitable[None]) -> None:
+    """Await a rollback or a close that must not replace the error being handled.
+
+    Both fail on a dead connection, which SQLAlchemy then discards.
+    """
+    handled = sys.exception()
+    try:
+        await step
+    except Exception as error:
+        _logger.warning(
+            "database_clean_up_failed",
+            error_type=type(error).__name__,
+            after_error_type=type(handled).__name__,
+        )
 
 
 class Database:
@@ -183,10 +207,13 @@ class Database:
             **_engine_kwargs(config, engine, exclude_connect_args=True),
         )
 
-        self.async_engine = create_async_engine(
-            url=async_dsn,
-            **_engine_kwargs(config, engine),
-        )
+        async_kwargs = _engine_kwargs(config, engine)
+        if config.bounded_waits:
+            async_kwargs["connect_args"] |= bounded_connect_args(engine)
+            async_kwargs["pool_pre_ping"] = False  # replaced below
+        self.async_engine = create_async_engine(url=async_dsn, **async_kwargs)
+        if config.bounded_waits:
+            replace_silent_connections(self.async_engine)
 
         # ``DatabaseConfig.echo`` used to be passed to ``create_engine``,
         # which in turn installs a ``StreamHandler`` on
@@ -218,10 +245,12 @@ class Database:
         # so the `if session:` guards below narrow to `Never` and every
         # `await session.rollback()` reads as un-awaitable to a type checker.
         session: AsyncSession | None = None
+        completed = False
 
         try:
             session = self.async_session_factory()
             yield session
+            completed = True
         except BaseCustomException:
             # Domain/infra exceptions raised inside the session block — e.g. a
             # 404 not-found from a repository, or an already-typed
@@ -229,11 +258,11 @@ class Database:
             # pending writes but let them propagate unchanged instead of masking
             # them as a generic 500 ``DB_INTERNAL_ERROR`` (#245).
             if session:
-                await session.rollback()
+                await _clean_up_after_error(session.rollback())
             raise
         except IntegrityError:
             if session:
-                await session.rollback()
+                await _clean_up_after_error(session.rollback())
             raise DatabaseException(
                 status_code=400,
                 message="Data integrity error",
@@ -241,7 +270,7 @@ class Database:
             )
         except Exception as e:
             if session:
-                await session.rollback()
+                await _clean_up_after_error(session.rollback())
             from src._core.config import settings
 
             raise DatabaseException(
@@ -251,8 +280,11 @@ class Database:
                 details={"original_error": str(e)} if settings.is_dev else None,
             )
         finally:
-            if session:
+            # Not ``sys.exception()``: the caller may be handling an error of its own.
+            if session and completed:
                 await session.close()
+            elif session:
+                await _clean_up_after_error(session.close())
 
     async def dispose(self) -> None:
         await self.async_engine.dispose()
