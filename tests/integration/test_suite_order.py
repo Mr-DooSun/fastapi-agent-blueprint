@@ -46,6 +46,24 @@ def test_a_bad_token_is_refused():
     )
     response = client.get("/v1/auth/me", headers={"Authorization": "Bearer bad"})
     assert response.status_code == 401, response.text
+
+
+async def test_the_audit_task_uses_the_database_of_the_server(monkeypatch):
+    from src._apps.server.app import app
+    from src._apps.worker.tasks import audit_cleanup_task as module
+
+    used = []
+
+    class Repository:
+        def __init__(self, database):
+            used.append(database)
+
+        async def delete_older_than(self, cutoff):
+            return 0
+
+    monkeypatch.setattr(module, "AdminAuditLogRepository", Repository)
+    await module.audit_cleanup_task.original_func()
+    assert used == [app.state.container.core_container().database()]
 """
 
 
@@ -88,11 +106,24 @@ def test_unit_tests_before_e2e_pass_exit_and_leave_the_database_alone(tmp_path):
     assert not configured_database.exists()
 
 
-def test_a_server_booted_inside_a_unit_test_stays_wired(tmp_path):
+@pytest.mark.parametrize(
+    "unit_tests",
+    [
+        ["tests/unit/_apps/admin/test_admin_container_topology.py"],
+        # The first one wires the audit task to a container of its own.
+        [
+            "tests/unit/_apps/worker/test_task_bootstrap_order.py",
+            "tests/unit/tools/test_aws_lambda_deploy.py"
+            "::test_the_adapter_calls_the_port_and_path_the_image_serves",
+        ],
+    ],
+    ids=["not wired before", "wired by an earlier test"],
+)
+def test_a_server_booted_inside_a_unit_test_stays_wired(tmp_path, unit_tests):
     later_test = tmp_path / "test_later.py"
     later_test.write_text(_SERVER_IS_STILL_WIRED)
 
     _run_pytest(
-        ["tests/unit/_apps/admin/test_admin_container_topology.py", str(later_test)],
+        [*unit_tests, str(later_test)],
         tmp_path / "developer.db",
     )

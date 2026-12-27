@@ -76,7 +76,7 @@ pytest tests/integration/ -v -k "dynamo"  # DynamoDB tests only (requires docker
 # Local verification target split
 make check         # fast local alias for check-core
 make check-core    # lint + format check + core tests
-make check-full    # CI-parity checks; requires admin + aws extras and dynamodb-local
+make check-full    # CI-parity checks; installs the extras of CI's test job; needs dynamodb-local
 make check-minimal # no-extra minimal-install regression
 make smoke-examples # copy-flow smoke: every example boots after cp-to-src (#260)
 
