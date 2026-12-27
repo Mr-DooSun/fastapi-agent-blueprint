@@ -59,6 +59,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed detail lookup is reported, and notices no longer cover the pager (#519).
 - An admin docs question is cancelled when its page is reloaded or closed. The answer
   shows its question, and a failure stays on the page (#514, #515).
+- One admin account with a malformed `permissions` value no longer hides every account on
+  the Accounts page, and that account can sign in again. The value grants no permissions;
+  the page marks the account, and saving its permissions repairs it (#516).
+- A search term the database cannot take (over 255 characters, a NUL or a broken Unicode
+  character) is refused with a reason. It caused a database error or matched every row
+  before. Leaving an admin list or detail page during a slow load no longer logs an error
+  about a deleted page (#511).
 - Clicking an admin button twice, or pressing Enter twice on the sign-in form, no longer
   runs the action twice (#519).
 - With the `admin` extra installed, a wrong method on an API address answers 405 in JSON,
