@@ -168,6 +168,36 @@ class TestStrictEnvRejectsUnsafeDefaults:
             s = _create_settings()
             assert s.allow_origins == ["*"]
 
+    @pytest.mark.parametrize("env_name", ["prod", "stg"])
+    @pytest.mark.parametrize("hosts", ['["*"]', '["api.example.com", "*"]'])
+    def test_strict_env_rejects_wildcard_allowed_hosts(self, env_name, hosts):
+        safe_env = _make_safe_env(env_name)
+        safe_env["ALLOWED_HOSTS"] = hosts
+        with patch.dict(os.environ, safe_env, clear=True):
+            with pytest.raises(ValidationError, match="ALLOWED_HOSTS_ALLOW_ANY"):
+                _create_settings()
+
+    @pytest.mark.parametrize("env_name", ["prod", "stg"])
+    def test_strict_env_accepts_wildcard_allowed_hosts_on_opt_in(self, env_name):
+        safe_env = _make_safe_env(env_name)
+        safe_env["ALLOWED_HOSTS"] = '["*"]'
+        safe_env["ALLOWED_HOSTS_ALLOW_ANY"] = "true"
+        with patch.dict(os.environ, safe_env, clear=True):
+            assert _create_settings().allowed_hosts == ["*"]
+
+    @pytest.mark.parametrize("env_name", ["prod", "stg"])
+    def test_strict_env_accepts_a_subdomain_wildcard(self, env_name):
+        safe_env = _make_safe_env(env_name)
+        safe_env["ALLOWED_HOSTS"] = '["*.example.com"]'
+        with patch.dict(os.environ, safe_env, clear=True):
+            assert _create_settings().allowed_hosts == ["*.example.com"]
+
+    @pytest.mark.parametrize("env_name", ["local", "dev", "quickstart"])
+    def test_non_strict_env_allows_wildcard_allowed_hosts(self, env_name):
+        env = {"ENV": env_name, **_REQUIRED_VARS, "ALLOWED_HOSTS": '["*"]'}
+        with patch.dict(os.environ, env, clear=True):
+            assert _create_settings().allowed_hosts == ["*"]
+
 
 class TestUnknownEnv:
     def test_unknown_env_rejected(self):
