@@ -307,6 +307,35 @@ jobs:
           cat /tmp/quickstart.log || true
           kill "$(cat /tmp/quickstart.pid)" 2>/dev/null || true
 
+  # The admin grids in a real browser: a row click is built by the browser, so
+  # the other jobs cannot see it fail (#448). A job of its own, so the browser
+  # download does not slow the test legs, where tests/browser is skipped.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --locked --group dev --group browser --extra admin
+
+      - name: Install Chromium
+        run: uv run --no-sync playwright install --with-deps --only-shell chromium
+
+      - name: Run browser tests
+        env:
+          # A missing package fails the job instead of skipping the tests.
+          BROWSER_TESTS_REQUIRED: "1"
+        run: uv run --no-sync pytest tests/browser -v --tb=short -rs
+
   architecture:
     runs-on: ubuntu-latest
     steps:
