@@ -1,9 +1,9 @@
 # Project Status
 
-> Last synced: 2026-12-27 via #233
+> Last synced: 2026-12-27 via v0.13.0 release
 
 ## Current Version Context
-- Latest release: v0.12.0 (2026-11-07)
+- Latest release: v0.13.0 (2026-12-27)
 - Active domains: auth (customer JWT access/refresh token API, #4), user (reference domain — pure customer identity after #218; admin fields removed), admin_identity (admin/operator identity + separate JWT realm,
   #218/ADR 049), classification (prototype), docs (RAG consumer example, #80), research_assistant (reference multi-agent workflow, #455), ai_usage (usage ledger, #75)
 - Contributor examples: `examples/todo/` (minimal CRUD, mirrors `src/user/` layout), `examples/blog/` (Protocol-based cross-domain DIP, #237), `examples/webhook_receiver/` (background worker task, #240),
@@ -18,9 +18,10 @@
   `nicegui` in `admin` extra, `boto3`/`aioboto3` in `aws` extra (#104). Admin identity is a separate bounded context with its own credential store + JWT realm (distinct secret/issuer/audience); NiceGUI admin login +
   page-level permissions backed by `admin_identity` (#218/ADR 049, supersedes the #154/#194 single-table model).
 
-## Recent Major Changes (since v0.12.0)
+## Recent Major Changes (since v0.13.0)
 
 > History:
+> - [v0.12.0→v0.13.0 archive](../../docs/history/archive/project-status/project-status-v0.12.0-v0.13.0.md) (9 rows)
 > - [v0.11.2→v0.12.0 archive](../../docs/history/archive/project-status/project-status-v0.11.2-v0.12.0.md) (4 rows)
 > - [through v0.11.2 archive](../../docs/history/archive/project-status/project-status-since-v0.11.1.md) (6 rows).
 > - [v0.9.0→v0.11.0 archive](../../docs/history/archive/project-status/project-status-v0.9.0-v0.11.0.md) (13 rows)
@@ -35,15 +36,6 @@ Narrative belongs in
 
 | Feature | Issue | Impact |
 |---------|-------|--------|
-| Prompt provider contract: inline personas, code-owned boundary tail composed last | #447 (ADR 066) | Real agent calls record prompt_name/source; DB-backed operator editing is a follow-up |
-| Prompt store: /admin/prompts, `prompts` permission, append-only versions, audited | #451 (ADR 066) | Migration 0011; ledger records self + name@version; grant `prompts` to existing admins |
-| Ledger parent linkage: nested agent calls record `parent_call_id` automatically | #454 (ADR 067) | Migration 0012; groundwork for the agent catalog and call tree (#455-#457) |
-| Agent registry + `research_assistant` workflow (`POST /v1/research-assistant/ask`) | #455 (ADR 067) | Needs `pydantic-ai`, no LLM keys; a domain can declare a sibling `{domain}_container` |
-| Agent catalog `/admin/agents`: diagram, recent runs, audited "Run sample" | #456 (ADR 067) | New fixed key `agents`; grant it to existing admins |
-| Request call tree `/admin/ai_usage/request/{request_id}`, linked from AI Usage and `/admin/agents` | #457 (ADR 067) | Existing `ai_usage` permission; orphaned calls stay visible; latest 500 calls |
-| MCP server: docs tools + `classify_text`, over HTTP and (dev only) stdio | #18 (ADR 068) | `mcp` extra, `MCP_ENABLED=true`; separate process on port 8002; guide in `docs/operations/mcp-server.md` |
-| WebSocket guide + `examples/streaming_chat/` | #1 | No endpoint in the shipped server; runs after the copy to `src/`; deployments need the `websockets` package; guide in `docs/tutorial/websocket.md` |
-| SSE endpoint + AsyncAPI page in `examples/streaming_chat/` | #233 | No address in the shipped server; `/asyncapi` only where `/docs` is; document generated from models and routes |
 
 ## Architecture Violation Status
 - Domain → Infrastructure import: CLEAN
