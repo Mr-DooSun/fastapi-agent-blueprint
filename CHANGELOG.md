@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Upgrading
+
+- **Check `ALLOWED_HOSTS` if you run with `ENV=stg` or `ENV=prod`** (#521). A `*` in the
+  list now stops the start, for the worker and the MCP server too if they read the same
+  settings. List each host (`*.example.com` is accepted), and keep `127.0.0.1` if you use
+  the health check of our Docker image. If you cannot list every host, set
+  `ALLOWED_HOSTS_ALLOW_ANY=true`.
+- **Add `agent_usage_record_unconfirmed` to alerts on `agent_usage_record_failed`**
+  (#519). A usage write that is stopped at its 30-second limit is logged under the new
+  name, because its row can be stored all the same.
+- **Update the base image on purpose** (#523). Rebuilding the application image no longer
+  brings a newer Python base image or its operating system fixes. Merge the Dependabot
+  pull requests that do, and in a fork check that Dependabot version updates are enabled.
+- **A wrong method on an API address answers 405 with the `admin` extra too** (#519).
+  Change a client that relied on the 404 it got before.
+- **Run `uv sync`** (#506). It replaces mako 1.4.0, which was withdrawn from PyPI.
+
 ### Added
 
 - **Optional deployment of the API server to AWS Lambda** (#6): a Dockerfile that adds the
@@ -14,6 +31,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [a guide](docs/operations/aws-lambda.md) to the limits, the deployment order and the
   cost, with a section on Google Cloud Run. The template has not been deployed to AWS. The
   admin UI, WebSocket, the worker and the scheduler stay on a server.
+
+### Changed
+
+- With `ENV=stg` or `ENV=prod`, a `*` in `ALLOWED_HOSTS` is refused unless
+  `ALLOWED_HOSTS_ALLOW_ANY=true` is set (#521).
+- With `ENV=stg` or `ENV=prod`, `DATABASE_ECHO=true` gives a warning at startup, because
+  query values then reach the log (#522).
+- The application image is built from a pinned Python base image and a pinned uv 0.14.0.
+  Dependabot checks for new versions once a month (#523).
+
+### Fixed
+
+- One stalled usage write no longer blocks the rows of other calls on PostgreSQL and
+  MySQL, and a finished call waits at most 30 seconds for its row (#508).
+- On SQLite, a write cancelled mid-statement no longer leaves the database file locked.
+  This affected every table, not only the usage ledger (#509).
+- The server and the MCP server send their last trace spans when they stop; up to
+  5 seconds of spans were lost before. Every process waits at most 3 seconds for the
+  collector, where the worker needed 11 (#507).
+- The audit log cleanup deletes in batches of up to 1,000 rows. A large backlog could run
+  into the database's time limit and start over on every run (#510).
+- The admin audit log no longer reloads for ever when its first query is slow (#512). It
+  shows the filter that was applied and keeps a failure message on the page, and an
+  invalid date stops the search instead of widening it (#513). A double-click no longer
+  opens two detail dialogs, the page number stays right after entries were removed, a
+  failed detail lookup is reported, and notices no longer cover the pager (#519).
+- An admin docs question is cancelled when its page is reloaded or closed. The answer
+  shows its question, and a failure stays on the page (#514, #515).
+- Clicking an admin button twice, or pressing Enter twice on the sign-in form, no longer
+  runs the action twice (#519).
+- With the `admin` extra installed, a wrong method on an API address answers 405 in JSON,
+  not the admin's HTML 404 page (#519).
+- `usage_metadata` in the usage ledger no longer includes private fields such as
+  `_deprecation_message` (#519).
+- The lock file no longer pins the withdrawn mako 1.4.0, which installed a stray top-level
+  `tools` package (#506).
+- Running the unit tests no longer writes login rows to the database that `DATABASE_*`
+  points at, and unit tests can run before e2e tests (#518).
 
 ## [0.13.0] - 2026-12-27
 
