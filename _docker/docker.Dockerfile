@@ -15,10 +15,18 @@
 # environment at run time, which compose `env_file` and every orchestrator's
 # secret mechanism already provide.
 
+# Base images are pinned by version and digest, so a commit always builds from the
+# same inputs. A rebuild alone therefore brings no operating system fixes: Dependabot
+# proposes new digests once a month (.github/dependabot.yml). The digests are the
+# multi-architecture indexes.
+#
+# uv has a stage of its own because Dependabot reads FROM lines, not COPY --from.
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
+
 # ── builder ──────────────────────────────────────────────────────────────────
 # build-essential compiles any sdist-only wheels. It stays in this stage: the
 # previous single-stage build shipped the whole toolchain in the final image.
-FROM python:3.12-slim-bookworm AS builder
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS builder
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -30,7 +38,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+COPY --from=uv /uv /usr/local/bin/uv
 
 # Broker extras are not optional for the environment this image targets:
 # Settings requires an explicit BROKER_TYPE in stg/prod, and both supported
@@ -43,7 +51,7 @@ COPY pyproject.toml uv.lock /app/
 RUN uv sync --no-dev --frozen --no-install-project ${EXTRAS}
 
 # ── runtime ──────────────────────────────────────────────────────────────────
-FROM python:3.12-slim-bookworm AS runtime
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
