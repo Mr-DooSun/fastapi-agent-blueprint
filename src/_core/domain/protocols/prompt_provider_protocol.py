@@ -19,9 +19,9 @@ class PromptProviderProtocol(Protocol):
     snapshot built from ``default`` with ``source="inline"``.
 
     Bundled implementations (``src/_core/infrastructure/prompt/``):
-    - ``InlinePromptProvider`` — returns ``default`` (quickstart / unset).
-    An operator-editable, DB-backed provider (``source="self"``) is the planned
-    second implementation; it must keep the same degrade-to-``default`` rule.
+    - ``DbPromptProvider`` — the operator-editable version from the database
+      (``source="self"``), or ``default`` if there is none. The container uses it.
+    - ``InlinePromptProvider`` — always returns ``default``.
     """
 
     async def get_active(self, name: str, *, default: str) -> PromptSnapshot: ...

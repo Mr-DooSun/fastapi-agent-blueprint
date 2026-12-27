@@ -10,11 +10,11 @@
 | SQLAlchemy | 2.0.40 | 2.0.45 |
 | Alembic | 1.15.2 | 1.17.2 |
 | Taskiq | 0.12.1 | 0.12.1 |
-| NiceGUI (`admin` extra) | 3.5.0 | 3.9.0 |
+| NiceGUI (`admin` extra) | 3.5.0 | 3.12.1 |
 | MCP Python SDK (`mcp` extra) | 2.4 | 2.4.1 |
 | structlog | 25.0.0 | 25.5.0 |
 | dependency-injector | 4.46.0 | 4.48.3 |
-| pydantic-settings | 2.10.1 | 2.12.0 |
+| pydantic-settings | 2.10.1 | 2.14.2 |
 
 ## AI tool support
 
@@ -29,9 +29,9 @@ Skills are tested against the versions in the "Tested" column. Older versions ma
 
 | Backend | Status | Notes |
 |---|---|---|
-| SQLite | Verified | Default for quickstart and tests; no external infra required |
+| SQLite | Verified | Default for quickstart and tests; no external infra required. Search ignores letter case for ASCII letters only; PostgreSQL does so for other letters too, unless its locale is `C` |
 | PostgreSQL 14+ | Verified | Required for `make dev`; tested via `make test-pg` |
-| MySQL 8+ | Verified | `DATABASE_ENGINE=mysql`; CI runs 8.4 |
+| MySQL 8+ | Verified | `DATABASE_ENGINE=mysql`; CI runs 8.4. With its default collation, search ignores letter case and accents |
 | DynamoDB | Verified | `make test-dynamo` requires DynamoDB Local container |
 
 ## Message brokers

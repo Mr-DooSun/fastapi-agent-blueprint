@@ -76,9 +76,19 @@ pytest tests/integration/ -v -k "dynamo"  # DynamoDB tests only (requires docker
 # Local verification target split
 make check         # fast local alias for check-core
 make check-core    # lint + format check + core tests
-make check-full    # CI-parity checks; requires admin + aws extras and dynamodb-local
+make check-full    # CI-parity checks; installs the extras of CI's test job; needs dynamodb-local
 make check-minimal # no-extra minimal-install regression
 make smoke-examples # copy-flow smoke: every example boots after cp-to-src (#260)
+
+# Admin grids in a real browser (#519). CI runs them in the `browser` job; the make
+# targets above do not install what they need. `uv sync` removes the extras and groups
+# it is not given, so name the others you use too.
+uv sync --group dev --group browser --extra admin
+uv run --no-sync playwright install chromium   # CI: --with-deps --only-shell chromium
+uv run --no-sync pytest tests/browser -v
+# Without Playwright they are skipped, and `pytest tests/browser` alone exits with 5.
+# BROWSER_TESTS_REQUIRED=1, which CI sets, makes a missing package an error instead.
+# If pytest is killed by SIGTERM or SIGKILL, the server it started keeps running.
 
 # Locust performance-test harness (#3) — headless run against a LOCAL server.
 # Start `make quickstart` first; overridable via PERF_HOST / PERF_USERS /
@@ -99,11 +109,20 @@ TEST_DB_ENGINE=postgresql \
   TEST_DB_HOST=localhost TEST_DB_PORT=5432 TEST_DB_NAME=postgres \
   pytest tests/ -v
 
+# Run against MySQL, the third engine of CI's `test` job. The tests drop the tables of
+# the application, so use a database of their own; TEST_DB_NAME has no default here.
+docker run -d --name mysql-test -p 3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=mysql -e MYSQL_DATABASE=app mysql:8.4
+TEST_DB_ENGINE=mysql \
+  TEST_DB_USER=root TEST_DB_PASSWORD=mysql \
+  TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3306 TEST_DB_NAME=app \
+  pytest tests/ -v
+
 # Run DynamoDB integration tests against docker dynamodb-local
 make test-dynamo
 ```
 
-- `tests/conftest.py::test_db` switches engine via `TEST_DB_ENGINE` (default `sqlite`)
+- `tests/conftest.py::test_db` switches engine via `TEST_DB_ENGINE` (`sqlite` by default, `postgresql` or `mysql`)
 - `tests/e2e/conftest.py::_override_app_database` (autouse) swaps the running app's `CoreContainer.database` to `test_db` via `src._apps.server.testing.override_database()`, so e2e tests do not need real PostgreSQL
 - `app.state.container` exposes the wired `DynamicContainer` for fixture overrides
 - Test DI override public API: `from src._apps.server.testing import override_database, reset_database_override`
