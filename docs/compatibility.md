@@ -31,7 +31,7 @@ Skills are tested against the versions in the "Tested" column. Older versions ma
 |---|---|---|
 | SQLite | Verified | Default for quickstart and tests; no external infra required |
 | PostgreSQL 14+ | Verified | Required for `make dev`; tested via `make test-pg` |
-| MySQL 8+ | Supported | `DATABASE_ENGINE=mysql`; not in CI |
+| MySQL 8+ | Verified | `DATABASE_ENGINE=mysql`; CI runs 8.4 |
 | DynamoDB | Verified | `make test-dynamo` requires DynamoDB Local container |
 
 ## Message brokers

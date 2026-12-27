@@ -22,7 +22,13 @@ branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 
+def _user() -> str:
+    """The quoted table name: MySQL reads "user" as a string, not as a table."""
+    return op.get_context().dialect.identifier_preparer.quote_identifier("user")
+
+
 def upgrade() -> None:
+    user = _user()
     # 1) admin identity store
     op.create_table(
         "admin_identity",
@@ -85,7 +91,7 @@ def upgrade() -> None:
     #    the id stable makes the realm move transparent to live sessions and
     #    keeps the downgrade faithful.
     op.execute(
-        """
+        f"""
         INSERT INTO admin_identity (
             id, username, full_name, email, password,
             permissions, password_temporary, is_bootstrap_admin,
@@ -94,7 +100,7 @@ def upgrade() -> None:
         SELECT id, username, full_name, email, password,
                permissions, password_temporary, is_bootstrap_admin,
                created_at, updated_at
-        FROM "user"
+        FROM {user}
         WHERE role = 'admin'
         """
     )
@@ -109,7 +115,7 @@ def upgrade() -> None:
 
     # 4) Remove the migrated admins from the user table. Their customer
     #    refresh_token rows (if any) cascade away via the FK.
-    op.execute('DELETE FROM "user" WHERE role = \'admin\'')
+    op.execute(f"DELETE FROM {user} WHERE role = 'admin'")
 
     # 5) Drop the admin-only columns from user (batch mode for SQLite).
     with op.batch_alter_table("user") as batch_op:
@@ -120,6 +126,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    user = _user()
     # 1) Re-add the admin-only columns on user (nullable → backfill → constrain).
     with op.batch_alter_table("user") as batch_op:
         batch_op.add_column(sa.Column("role", sa.String(length=20), nullable=True))
@@ -131,26 +138,33 @@ def downgrade() -> None:
         )
         batch_op.add_column(sa.Column("permissions", sa.JSON(), nullable=True))
 
-    op.execute("UPDATE \"user\" SET role = 'user' WHERE role IS NULL")
+    op.execute(f"UPDATE {user} SET role = 'user' WHERE role IS NULL")
     op.execute(
-        'UPDATE "user" SET password_temporary = false WHERE password_temporary IS NULL'
+        f"UPDATE {user} SET password_temporary = false WHERE password_temporary IS NULL"
     )
     op.execute(
-        'UPDATE "user" SET is_bootstrap_admin = false WHERE is_bootstrap_admin IS NULL'
+        f"UPDATE {user} SET is_bootstrap_admin = false WHERE is_bootstrap_admin IS NULL"
     )
-    op.execute("UPDATE \"user\" SET permissions = '[]' WHERE permissions IS NULL")
+    op.execute(f"UPDATE {user} SET permissions = '[]' WHERE permissions IS NULL")
 
     with op.batch_alter_table("user") as batch_op:
         batch_op.alter_column(
-            "role", nullable=False, server_default="user"
+            "role",
+            existing_type=sa.String(length=20),
+            nullable=False,
+            server_default="user",
         )
-        batch_op.alter_column("password_temporary", nullable=False)
-        batch_op.alter_column("is_bootstrap_admin", nullable=False)
+        batch_op.alter_column(
+            "password_temporary", existing_type=sa.Boolean(), nullable=False
+        )
+        batch_op.alter_column(
+            "is_bootstrap_admin", existing_type=sa.Boolean(), nullable=False
+        )
 
     # 2) Move admins back into the user table (id + timestamps preserved).
     op.execute(
-        """
-        INSERT INTO "user" (
+        f"""
+        INSERT INTO {user} (
             id, username, full_name, email, password,
             role, permissions, password_temporary, is_bootstrap_admin,
             created_at, updated_at
@@ -165,12 +179,15 @@ def downgrade() -> None:
     if bind.dialect.name == "postgresql":
         op.execute(
             "SELECT setval(pg_get_serial_sequence('user', 'id'), "
-            "COALESCE((SELECT MAX(id) FROM \"user\"), 1))"
+            'COALESCE((SELECT MAX(id) FROM "user"), 1))'
         )
 
     # 3) Drop the admin realm tables.
-    op.drop_index(
-        "ix_admin_refresh_token_admin_expires", table_name="admin_refresh_token"
-    )
+    # MySQL refuses to drop an index that a foreign key uses. Dropping the table
+    # removes both.
+    if op.get_context().dialect.name != "mysql":
+        op.drop_index(
+            "ix_admin_refresh_token_admin_expires", table_name="admin_refresh_token"
+        )
     op.drop_table("admin_refresh_token")
     op.drop_table("admin_identity")

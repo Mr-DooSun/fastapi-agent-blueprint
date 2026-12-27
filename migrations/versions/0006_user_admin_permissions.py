@@ -30,18 +30,24 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column("permissions", sa.JSON(), nullable=True))
 
     # Step 2: backfill defaults before applying NOT NULL constraint
+    # MySQL reads "user" as a string, not as a table.
+    user = op.get_context().dialect.identifier_preparer.quote_identifier("user")
     op.execute(
-        'UPDATE "user" SET password_temporary = false WHERE password_temporary IS NULL'
+        f"UPDATE {user} SET password_temporary = false WHERE password_temporary IS NULL"
     )
     op.execute(
-        'UPDATE "user" SET is_bootstrap_admin = false WHERE is_bootstrap_admin IS NULL'
+        f"UPDATE {user} SET is_bootstrap_admin = false WHERE is_bootstrap_admin IS NULL"
     )
-    op.execute("UPDATE \"user\" SET permissions = '[]' WHERE permissions IS NULL")
+    op.execute(f"UPDATE {user} SET permissions = '[]' WHERE permissions IS NULL")
 
     # Step 3: set NOT NULL now that all rows have values
     with op.batch_alter_table("user") as batch_op:
-        batch_op.alter_column("password_temporary", nullable=False)
-        batch_op.alter_column("is_bootstrap_admin", nullable=False)
+        batch_op.alter_column(
+            "password_temporary", existing_type=sa.Boolean(), nullable=False
+        )
+        batch_op.alter_column(
+            "is_bootstrap_admin", existing_type=sa.Boolean(), nullable=False
+        )
         # permissions stays nullable — an empty JSON list is the semantic default
 
 

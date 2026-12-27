@@ -295,9 +295,8 @@ class BaseRepository(Generic[ReturnDTO], ABC):
         ``cast(column, Date)`` raises ``TypeError: fromisoformat: argument must
         be str`` on SQLite, which is the quickstart default — so the obvious
         cast is the one that breaks the most common configuration. Do not
-        "simplify" this to a cast. MySQL's ``DATE()`` is long-standing, but note
-        ADR 058's stated limit: no real MySQL runs in CI, so that leg rests on
-        documentation rather than a test.
+        "simplify" this to a cast. MySQL has its own ``DATE()``; the ``mysql`` leg of
+        the CI ``test`` matrix runs it.
 
         **2. What Python type comes back.** ``func.date`` returns ``str`` on
         SQLite and ``datetime.date`` on PostgreSQL (both measured). Callers get

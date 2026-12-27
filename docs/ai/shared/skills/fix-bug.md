@@ -188,7 +188,7 @@ Worked example — the real #374 matrix, so every cell is a citation you can che
 |---|---|---|---|
 | `Base.metadata` completeness under any test selection | `tests/conftest.py:32` calls `load_models()`; without it the metadata holds only what the selected tests happened to import | test added | `tests/unit/_core/infrastructure/persistence/rdb/test_metadata_completeness.py`, run by both legs of the CI `test` matrix |
 | PostgreSQL dialect | `KNOWN_ENGINES` (`src/_core/config.py:9`) includes it, and `func.date` returns `date` there but `str` on SQLite | already covered | `tests/unit/_core/infrastructure/persistence/rdb/test_base_repository_contract.py` — its `repository` fixture takes `test_db` (line 69), and the `postgresql` leg of the CI `test` matrix runs it |
-| MySQL dialect | `KNOWN_ENGINES` accepts it, so a fork can select it | **deferred** | no MySQL runs in CI — an accepted limit (ADR 058; `ci.yml`: "MySQL is deliberately absent") |
+| MySQL dialect | `KNOWN_ENGINES` accepts it, so a fork can select it | already covered | the same `test_base_repository_contract.py`, run by the `mysql` leg of the CI `test` matrix (#503) |
 | DynamoDB-backed tables | `drop_all` runs over `Base.metadata`, which is SQLAlchemy-only; `DynamoModel` (`src/_core/infrastructure/persistence/nosql/dynamodb/dynamodb_model.py:72`) subclasses pydantic `BaseModel`, never `Base` | not reached | [`architecture-review-checklist.md`](../architecture-review-checklist.md) §9 pins that inheritance, so a table that is never registered in the metadata cannot be reached by a metadata-completeness bug |
 
 `disposition` is one of:
@@ -198,12 +198,11 @@ Worked example — the real #374 matrix, so every cell is a citation you can che
 | **test added** | a new test now covers it | cite the test |
 | **already covered** | an existing test covers it **and that test actually runs** | cite the test *and* what runs it |
 | **not reached** | the root cause provably cannot reach it | cite why — reachable-but-uncovered is **never** this |
-| **deferred** | reachable and supported, but not verifiable here (no MySQL/Docker/credentials) | cite the accepted limit (an ADR or a CI comment). Without such a citation the candidate stays **open**, and an open candidate makes the `Outcome` `partial`, not `fixed` |
+| **deferred** | reachable and supported, but not verifiable here (no Docker/credentials) | cite the accepted limit (an ADR or a CI comment). Without such a citation the candidate stays **open**, and an open candidate makes the `Outcome` `partial`, not `fixed` |
 
-The `already covered` requirement is not pedantry. `BaseRepository.count_datas_by_day` documents
-the MySQL leg as resting "on documentation rather than a test"
-(`src/_core/infrastructure/persistence/rdb/base_repository.py`), so citing a *supported* engine as
-covered — the mistake this table used to model — closes a candidate that nothing exercises.
+The `already covered` requirement is not pedantry. MySQL was a *supported* engine that no test ran
+until #503, and its migrations had failed since v0.7.0. Citing it as covered closed a candidate that
+nothing exercised.
 
 **Search procedure** — work outward from the root cause, in this order:
 1. other branches of the same function (empty, `None`, zero, boundary, error path);

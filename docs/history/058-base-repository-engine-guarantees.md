@@ -140,6 +140,9 @@ on MySQL beyond that flag — collation, `ONLY_FULL_GROUP_BY`, index length limi
 is unverified here. Adding the leg later is the natural way to close that gap, and
 nothing in this ADR depends on it staying absent.
 
+> Update 2026-12-27 (#503): the CI `test` matrix now has a `mysql` leg (MySQL 8.4),
+> so the paragraph above describes the state when this decision was made.
+
 ## Consequences
 
 - **ADR058-G1** — Any new `BaseRepository` method that reads back a row it just

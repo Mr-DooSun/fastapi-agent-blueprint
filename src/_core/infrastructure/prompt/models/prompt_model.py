@@ -20,6 +20,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from src._core.infrastructure.persistence.rdb.database import Base
@@ -41,7 +42,10 @@ class PromptVersionModel(Base):
     )
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
-    content: Mapped[str] = mapped_column(Text, nullable=False)
+    # TEXT ends at 64 KB on MySQL.
+    content: Mapped[str] = mapped_column(
+        Text().with_variant(LONGTEXT(), "mysql"), nullable=False
+    )
     # Username, denormalised like ``admin_audit_log.admin_username``: it must
     # survive deletion of the admin who wrote it.
     created_by: Mapped[str] = mapped_column(String(100), nullable=False)
