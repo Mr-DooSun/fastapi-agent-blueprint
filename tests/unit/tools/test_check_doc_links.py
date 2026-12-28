@@ -293,6 +293,8 @@ class TestAnchors:
             ),
             ("Data flow — Write (`POST` / `PUT`)", "data-flow--write-post--put"),
             ("**Bold** and _italic_", "bold-and-italic"),
+            ("The `button_loading` helper", "the-button_loading-helper"),
+            ("_Use_ `a_b` and ``c_d``", "use-a_b-and-c_d"),
             ("§0. Project Scale", "0-project-scale"),
             # Non-ASCII letters are alphanumeric and survive: docs/README.ko.md
             # links to its own Korean headings this way.
