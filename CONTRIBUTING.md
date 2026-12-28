@@ -204,8 +204,8 @@ Examples under `examples/` are contributor references and are not subject to the
 Pre-commit hooks run automatically on commit. To run manually:
 
 ```bash
-make lint        # Check for issues
-make format      # Auto-format
+make lint        # Check all Python files for issues (excludes migrations/)
+make format      # Auto-format all Python files (excludes migrations/)
 make pre-commit  # Run all pre-commit hooks
 ```
 
@@ -267,7 +267,7 @@ This is enforced by a pre-commit hook (`commitlint`). Invalid messages will be r
 
 1. Create a feature branch from `main`.
 2. Make your changes following `AGENTS.md` and any relevant tool-specific harness docs.
-3. Run `make check` (lint + format check + tests) and confirm it passes locally.
+3. Run `make check` (repo-wide lint and format check excluding `migrations/`, plus core tests) and confirm it passes locally.
 4. Submit a PR using the [PR template](.github/pull_request_template.md).
 
 Review expectations:
