@@ -31,7 +31,7 @@ It syncs the admin extra and can remove other extras; reserve `make setup` for
 the development/test step below.
 
 ```text
-INFO  event="server_start" host="127.0.0.1" port=8001 env="quickstart"
+[info     ] Application startup complete.  [uvicorn.error]
 ```
 
 ---
@@ -60,7 +60,7 @@ The customer token alone cannot authorize user CRUD.
 { "success": true, "data": { "id": 2, "username": "bob", ... } }
 
 → List users (page=1, pageSize=10)
-{ "data": [ { "id": 1, "username": "alice" }, { "id": 2, "username": "bob" } ],
+{ "data": [ { "id": 2, "username": "bob" }, { "id": 1, "username": "alice" } ],
   "pagination": { "currentPage": 1, "totalItems": 2, "hasNext": false } }
 
 → Update the user    → Delete the user
@@ -85,8 +85,8 @@ so this step does not evaluate a real model's answer quality.
 ```text
 → Upload 3 documents (chunk → embed → upsert)
 → List documents         { "data": [ { "id": 1, "title": "..." }, ... ] }
-→ Query: "What are the key points?"
-→ Answer with citations  { "answer": "...", "citations": [ { "chunkId": "...", "score": 0.91 } ] }
+→ Query: "What does retrieval-augmented generation do with citations?"
+→ Answer with citations  { "answer": "...", "citations": [ { "sourceId": "3", "sourceTitle": "...", "excerpt": "...", "distance": 0.65 } ], "retrievedCount": 3 }
 ```
 
 ---
@@ -95,7 +95,7 @@ so this step does not evaluate a real model's answer quality.
 
 Open `http://127.0.0.1:8001/admin` in a browser.
 
-1. Log in with the bootstrap admin credentials (set via `ADMIN_BOOTSTRAP_*` env vars, or default `admin` / `admin` in quickstart mode).
+1. Sign in as `demoadmin` / `demoadmin123`, the admin that `make demo` created in Step 2. The bootstrap account (`admin` / `admin`) only opens the first-admin setup form, and stops working once a real admin exists.
 2. Browse the **User** and **Docs** admin pages — AG Grid CRUD, field masking on sensitive columns.
 3. Admin login is backed by the separate `admin_identity` realm (ADR 049), distinct from the customer `auth` domain; membership in `admin_identity` gates admin access.
 

@@ -4,17 +4,17 @@
 
 | Component | Minimum | Tested |
 |---|---|---|
-| Python | 3.12.9 | 3.12.9 |
+| Python | 3.12.9 | 3.12 (CI) |
 | FastAPI | 0.115.12 | 0.128.0 |
 | Pydantic | 2.10 | 2.12.5 |
 | SQLAlchemy | 2.0.40 | 2.0.45 |
 | Alembic | 1.15.2 | 1.17.2 |
 | Taskiq | 0.12.1 | 0.12.1 |
-| NiceGUI (`admin` extra) | 3.5.0 | 3.12.1 |
+| NiceGUI (`admin` extra) | 3.12.0 | 3.12.1 |
 | MCP Python SDK (`mcp` extra) | 2.4 | 2.4.1 |
 | structlog | 25.0.0 | 25.5.0 |
 | dependency-injector | 4.46.0 | 4.48.3 |
-| pydantic-settings | 2.10.1 | 2.14.2 |
+| pydantic-settings | 2.14.2 | 2.14.2 |
 
 ## AI tool support
 
@@ -73,7 +73,9 @@ Skills are tested against the versions in the "Tested" column. Older versions ma
 
 Only Python 3.12+ is supported. The blueprint uses `match` statements, `TypeVar` with upper bounds (PEP 695-adjacent), and Pydantic v2 discriminated unions that require 3.12 behavior.
 
-Python 3.13 is expected to work but is not yet in CI. Open an issue if you hit a 3.13-specific problem.
+CI runs Python 3.12 only. Python 3.13 and 3.14 are expected to work; open an issue if you hit a version-specific problem.
+
+On Python 3.15 the `admin` and `pydantic-ai` extras do not install yet, because locked dependencies have no 3.15 wheels ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)). `make quickstart` needs the `admin` extra, so use `UV_PYTHON=3.14 make quickstart`.
 
 ## Upgrading
 

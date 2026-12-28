@@ -5,7 +5,8 @@ Start with the backend, then explore the [AI collaboration workflow](../README.m
 
 ## Prerequisites
 
-- Python `>=3.12.9`
+- Python 3.12.9 to 3.14. The admin extra does not install on Python 3.15 yet: see
+  [Troubleshooting](#troubleshooting)
 - [`uv`](https://docs.astral.sh/uv/) (package manager)
 - Git and `make`; the demos also require `curl` and `python3` on your PATH
 
@@ -29,7 +30,7 @@ The server comes up on `http://127.0.0.1:8001`:
 | OpenAPI spec        | http://127.0.0.1:8001/openapi-download.json (attachment) |
 | Swagger UI          | http://127.0.0.1:8001/docs-swagger |
 | ReDoc               | http://127.0.0.1:8001/docs-redoc |
-| Admin UI            | http://127.0.0.1:8001/admin (admin / admin) |
+| Admin UI            | http://127.0.0.1:8001/admin — see [Sign in to the admin](#sign-in-to-the-admin) |
 | Health              | http://127.0.0.1:8001/health |
 
 For sharing the API with frontend developers, see
@@ -61,6 +62,16 @@ Raw script: [`scripts/demo.sh`](../scripts/demo.sh).
 citations. The default embedder uses keyword matching and the answer agent
 returns a templated response: these are deterministic stubs, not external model
 calls. Both scripts check response success and exit with failure on a failed request.
+
+## Sign in to the admin
+
+Which account works depends on whether you have run `make demo`:
+
+- **After `make demo`** — sign in as `demoadmin` / `demoadmin123`. The demo creates this
+  admin, and `admin` / `admin` stops working as soon as a real admin exists.
+- **On a fresh database** — `admin` / `admin` opens the **Initial Admin Setup** form. It
+  creates the first real admin and shows a one-time password; it does not open the
+  dashboard itself.
 
 ## Run the multi-agent workflow
 
@@ -126,7 +137,7 @@ no migrations required.
 **This path is for evaluation only.** `ADMIN_BOOTSTRAP_PASSWORD=admin` and
 the shared `ADMIN_STORAGE_SECRET` will not pass the `stg`/`prod` safety check
 in [`src/_core/config.py`](../src/_core/config.py). NiceGUI admin login uses
-the DB-backed auth domain after the bootstrap user is created or promoted.
+the `admin_identity` domain; the bootstrap account only opens the first-admin setup.
 
 ## Next steps
 
@@ -147,6 +158,11 @@ the DB-backed auth domain after the bootstrap user is created or promoted.
   extras and include every extra you want to retain in the sync command.
 
 ## Troubleshooting
+
+- **Python 3.15: `make quickstart` stops with `Dependency install failed`** — the admin
+  extra has no Python 3.15 wheels yet
+  ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)). Use 3.14;
+  uv downloads it if needed: `UV_PYTHON=3.14 make quickstart`
 
 - **Port 8001 already in use** — kill the previous server:
   `pkill -f run_server_local.py`

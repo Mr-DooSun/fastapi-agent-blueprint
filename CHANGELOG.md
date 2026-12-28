@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README and its Korean version are shorter, show the admin UI and state the supported
+  Python versions (3.12.9 to 3.14).
+- `CONTRIBUTING.md` starts with a short path to a first pull request. AI tools are
+  optional, and their setup notes moved to the end of the file.
+- `make lint`, `make format` and `make check` cover all Python files that CI lints, not
+  only `src/` (#565, thanks to @kapilrc).
+
+### Fixed
+
+- A wrong API key, an exceeded quota or an unknown model at the AI provider returns
+  `LLM_AUTH_FAILED` (401), `LLM_RATE_LIMITED` (429) or `LLM_MODEL_NOT_FOUND` (404) instead
+  of a generic 500 (#567). These errors stay in the log, but no longer send an error
+  notification at the default threshold. Set `NOTIFICATION_WARNING_THRESHOLD=400` to
+  receive them.
+- Error responses keep the headers of the original HTTP error, such as `Allow` on a 405
+  (#554, thanks to @optsimauth).
+- The documentation link check accepts headings that contain an underscore in a code span
+  (#561, thanks to @optsimauth).
+- `make quickstart` stops when the dependencies do not install. Before, on Python 3.15 it
+  started a server without the admin UI and still printed the admin address. It also
+  prints which admin login works before and after `make demo`.
+- `make setup` works in a folder that already has a virtual environment, for example
+  after `make quickstart`. Before, it stopped with an error.
+- The first-domain tutorial and the scaffolding reference gave the server bootstrap
+  function a `database` argument that the application does not pass, so the server failed
+  to start.
+- Example READMEs: the chatbot examples now install the `pydantic-ai` extra that a real
+  model needs, and the `url_shortener` cleanup snippet exits when it is done.
+
+### Security
+
+- Updated `aiohttp`, `pyjwt`, `certifi`, `brotli`, `brotlicffi` and `anyio` to versions
+  that fix published advisories.
+
 ## [0.14.0] - 2026-12-28
 
 ### Upgrading

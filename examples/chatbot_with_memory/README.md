@@ -26,10 +26,26 @@ example builds on.
 # Copy into src/ so auto-discovery picks it up
 cp -r examples/chatbot_with_memory src/chatbot_with_memory
 
-# Start the server
+# Start the server (a stub answers, no API key needed)
 rm -f ./quickstart.db
-make quickstart
+cp -n _env/quickstart.env.example _env/quickstart.env
+uv run python run_server_local.py --env quickstart
 ```
+
+For a real model, stop the server, install the extra, set `LLM_PROVIDER`,
+`LLM_MODEL` and `LLM_API_KEY` in `_env/quickstart.env`, and start the server
+again with the last command above:
+
+```bash
+uv sync --extra admin --extra pydantic-ai
+cp -n _env/quickstart.env.example _env/quickstart.env   # keeps an existing file
+```
+
+For Anthropic add `--extra pydantic-ai-anthropic`; for Bedrock add `--extra aws`.
+
+> Do not start the server with `make quickstart`: it re-syncs with only the
+> `admin` extra and removes these packages. `uv sync` also removes extras you do
+> not list; in a development checkout, `make setup` restores them.
 
 ### Send a message
 

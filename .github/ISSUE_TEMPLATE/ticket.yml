@@ -1,5 +1,5 @@
-name: Execution Ticket
-description: One reviewable outcome projected from an approved Execution Packet
+name: Execution Ticket (maintainers)
+description: Maintainer planning only. To report a problem or suggest something, use the other templates.
 labels: ["enhancement"]
 body:
   - type: textarea

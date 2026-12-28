@@ -27,7 +27,20 @@ Guardrails can be disabled via the `GUARDRAILS_ENABLED` environment variable (de
 cp -r examples/chatbot_with_guardrails src/chatbot_with_guardrails
 ```
 
-### 2. Configure Environment Variables
+### 2. Install the extra and configure the model
+
+A real model needs the `pydantic-ai` extra. Without `LLM_PROVIDER` / `LLM_MODEL` a stub answers and no key is needed.
+
+```bash
+uv sync --extra admin --extra pydantic-ai
+cp -n _env/quickstart.env.example _env/quickstart.env   # keeps an existing file
+```
+
+For Anthropic add `--extra pydantic-ai-anthropic`; for Bedrock add `--extra aws`.
+
+> Do not start the server with `make quickstart`: it re-syncs with only the
+> `admin` extra and removes these packages. `uv sync` also removes extras you do
+> not list; in a development checkout, `make setup` restores them.
 
 Edit `_env/quickstart.env` and configure your LLM provider, API key, and guardrails flag:
 
@@ -41,8 +54,8 @@ GUARDRAILS_ENABLED=true
 ### 3. Start the Server
 
 ```bash
-rm -f ./quickstart.db
-make quickstart
+rm -f ./quickstart.db  # Wipes old SQLite database so new tables migrate on start
+uv run python run_server_local.py --env quickstart
 ```
 
 ### 4. Exercise the Endpoints

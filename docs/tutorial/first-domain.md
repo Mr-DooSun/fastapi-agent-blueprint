@@ -16,7 +16,7 @@ Whichever path you pick, the verification in [step 4](#step-4--verify-it-works) 
 
 ## Prerequisites
 
-- Python `>=3.12.9` and [`uv`](https://docs.astral.sh/uv/) installed
+- Python 3.12.9 to 3.14 (3.15: see [Troubleshooting](../quickstart.md#troubleshooting)) and [`uv`](https://docs.astral.sh/uv/) installed
 - A fresh clone of this repo, with Git, `make`, and `curl` available
 - No Docker, PostgreSQL, or cloud credentials needed for the local walkthrough
 
@@ -355,24 +355,20 @@ async def delete_order_by_id(
 
 from fastapi import FastAPI
 
-from src._core.infrastructure.persistence.rdb.database import Database
 from src.order.infrastructure.di.order_container import OrderContainer
 from src.order.interface.server.routers import order_router
 
 
-def create_order_container(order_container: OrderContainer):
+def create_order_container(order_container: OrderContainer) -> None:
     order_container.wire(packages=["src.order.interface.server.routers"])
-    return order_container
 
 
-def setup_order_routes(app: FastAPI):
+def setup_order_routes(app: FastAPI) -> None:
     app.include_router(router=order_router.router, prefix="/v1", tags=["Order"])
 
 
-def bootstrap_order_domain(
-    app: FastAPI, database: Database, order_container: OrderContainer
-):
-    order_container = create_order_container(order_container=order_container)
+def bootstrap_order_domain(app: FastAPI, order_container: OrderContainer) -> None:
+    create_order_container(order_container=order_container)
     setup_order_routes(app=app)
 ```
 
@@ -531,7 +527,7 @@ async def test_update_order(order_service):
 Run it:
 
 ```bash
-pytest tests/unit/order/ -v
+uv run pytest tests/unit/order/ -v
 ```
 
 ```text

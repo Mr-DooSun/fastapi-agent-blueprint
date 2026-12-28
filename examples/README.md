@@ -28,6 +28,11 @@ rm -f ./quickstart.db         # so the new table is created at boot
 make quickstart
 ```
 
+> In a development checkout (after `make setup`), `make quickstart` uninstalls
+> packages that the tests need. Start the server with the two commands in
+> [step 4 of the contributor guide](../CONTRIBUTING.md#your-first-pull-request)
+> instead, or run `make setup` afterwards.
+
 Open <http://127.0.0.1:8001/docs> and pick Swagger from the selector;
 the new tag is now listed alongside `User`. Remove the example when you
 are done:
@@ -74,10 +79,22 @@ created by `/new-domain`.
 
 ## Contributing a new example
 
-Each `good first issue` under the `examples/` area maps one-to-one to a
-planned folder in this directory. See the
-[`good first issue` list](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
-for what is up for grabs.
+Open a
+[feature request](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/new?template=feature_request.yml)
+describing the pattern first, so two people do not build the same one. General
+steps (setup, branch name, pull request) are in
+[CONTRIBUTING.md](../CONTRIBUTING.md#your-first-pull-request).
+
+Name the folder with underscores (`my_example`), and use that exact name in the
+container, bootstrap file, function and parameter names (`MyExampleContainer`,
+`my_example_bootstrap.py`, `bootstrap_my_example_domain`,
+`my_example_container`). A mismatch can leave the domain silently skipped or stop
+the server at boot. Before you open the pull request:
+
+```bash
+uv run pre-commit run --all-files
+uv run pytest tests/unit/my_example tests/integration/examples
+```
 
 An example PR should include:
 
@@ -134,7 +151,7 @@ no Model objects leaving the Repository, no Mapper classes.
 
 ## Available examples
 
-Populated incrementally as contributors land the good-first-issues:
+Most were contributed by people outside the project:
 
 | Example | Pattern it teaches | Surface | Status |
 |---|---|---|---|
@@ -148,8 +165,8 @@ Populated incrementally as contributors land the good-first-issues:
 | `web_search_chatbot/` | Agentic web-search tool use (DuckDuckGo, keyless) | LLM-calling | ✅ [#287](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/287) |
 | `streaming_chat/` | An answer in pieces over a WebSocket and over SSE, login, limits, AsyncAPI page ([guide](../docs/tutorial/websocket.md)) | Stub answer, customer login | ✅ [#500](https://github.com/Mr-DooSun/fastapi-agent-blueprint/pull/500) |
 
-Finished examples move from 🟡 to ✅ with a link to the PR that landed
-them. If an example you want is not on the list, open a
+Add a row here, with a link to your pull request, when you add an example.
+If an example you want is not on the list, open a
 [feature request](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/new?template=feature_request.yml)
 describing the pattern it would teach.
 
@@ -164,8 +181,9 @@ describing the pattern it would teach.
 
 **Belongs in `src/` instead**
 
-- Showcases the full stack (e.g. the planned RAG domain in
-  [#80](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/80)
+- Showcases the full stack (e.g. the RAG example domain,
+  [`src/docs/`](../src/docs/), from
+  [#80](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/80),
   lives in `src/` because it exercises embeddings + vector store + LLM
   together and needs to be covered by the main test suite).
 
