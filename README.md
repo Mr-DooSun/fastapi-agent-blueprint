@@ -252,8 +252,10 @@ Thank you to [@aiedwardyi](https://github.com/aiedwardyi),
 [@vraj2131](https://github.com/vraj2131),
 [@ZachDreamZ](https://github.com/ZachDreamZ),
 [@naveenb-ai](https://github.com/naveenb-ai),
-[@Diyaaa-12](https://github.com/Diyaaa-12)
-and [@siddhanttiwari19](https://github.com/siddhanttiwari19)
+[@Diyaaa-12](https://github.com/Diyaaa-12),
+[@siddhanttiwari19](https://github.com/siddhanttiwari19),
+[@optsimauth](https://github.com/optsimauth)
+and [@kapilrc](https://github.com/kapilrc)
 for contributing. Everyone is on the [contributors page](https://github.com/Mr-DooSun/fastapi-agent-blueprint/graphs/contributors).
 
 ## License

@@ -254,7 +254,9 @@ AI 도구를 쓰든 안 쓰든 기여를 환영합니다. 이렇게 시작해 �
 [@ZachDreamZ](https://github.com/ZachDreamZ),
 [@naveenb-ai](https://github.com/naveenb-ai),
 [@Diyaaa-12](https://github.com/Diyaaa-12),
-[@siddhanttiwari19](https://github.com/siddhanttiwari19) 님께
+[@siddhanttiwari19](https://github.com/siddhanttiwari19),
+[@optsimauth](https://github.com/optsimauth),
+[@kapilrc](https://github.com/kapilrc) 님께
 감사드립니다. 전체 명단은 [기여자 페이지](https://github.com/Mr-DooSun/fastapi-agent-blueprint/graphs/contributors)에 있습니다.
 
 ## 라이선스
