@@ -38,7 +38,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "aiohttp>=3.14.3",
+    "aiohttp>=3.14.5",
     "aiomysql>=0.2.0",
     "alembic>=1.15.2",
     "asgi-correlation-id>=4.3.0",
@@ -52,7 +52,7 @@ dependencies = [
     "psycopg[binary]>=3.2.12",
     "pydantic-settings>=2.14.2",
     "pymysql[rsa]>=1.1.1",
-    "pyjwt>=2.13.0",
+    "pyjwt>=2.15.1",
     "python-dotenv>=1.2.2",
     "sqlalchemy>=2.0.40",
     "structlog>=25.0.0",
