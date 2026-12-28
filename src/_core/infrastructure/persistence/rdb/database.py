@@ -6,7 +6,7 @@ from typing import Any
 from urllib.parse import quote_plus
 
 import structlog
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -27,6 +27,10 @@ from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
 from src._core.infrastructure.persistence.rdb.sqlite_connection import (
     LockReleasingConnection,
+)
+from src._core.infrastructure.persistence.rdb.tls import (
+    async_ssl_args,
+    create_sync_engine,
 )
 
 _logger = structlog.stdlib.get_logger(__name__)
@@ -134,7 +138,7 @@ def _engine_kwargs(
     The async SQLite engine gets its own connection class, because only there can
     a statement be cancelled: see ``LockReleasingConnection``.
     """
-    exclude: set[str] = {"echo", "bounded_waits"}
+    exclude: set[str] = {"echo", "bounded_waits", "ssl_mode", "ssl_ca"}
     if exclude_connect_args:
         exclude.add("connect_args")
     if engine == "sqlite":
@@ -202,12 +206,17 @@ class Database:
             database_name=database_name,
         )
 
-        self.engine = create_engine(
-            url=dsn,
+        self.engine = create_sync_engine(
+            dsn,
+            config.ssl_mode,
+            config.ssl_ca,
             **_engine_kwargs(config, engine, exclude_connect_args=True),
         )
 
         async_kwargs = _engine_kwargs(config, engine)
+        async_kwargs["connect_args"] |= async_ssl_args(
+            engine, config.ssl_mode, config.ssl_ca
+        )
         if config.bounded_waits:
             async_kwargs["connect_args"] |= bounded_connect_args(engine)
             async_kwargs["pool_pre_ping"] = False  # replaced below

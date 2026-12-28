@@ -20,7 +20,8 @@ pytestmark = pytest.mark.skipif(ENGINE == "sqlite", reason="needs a database ser
 async def database(request) -> AsyncGenerator[Database, None]:
     db = Database(
         **login_options(),
-        config=DatabaseConfig.from_env(request.param, ENGINE),
+        # The server of the CI ``test`` job for PostgreSQL has no TLS.
+        config=DatabaseConfig.from_env(request.param, ENGINE, ssl_mode="disable"),
     )
     yield db
     await db.dispose()

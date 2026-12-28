@@ -1,8 +1,8 @@
 # Database Connections in `stg` and `prod`
 
-With `ENV=stg` or `ENV=prod`, no request waits for the database without a limit. The
-other environments set no limit. Migrations use their own connection and are not limited
-either.
+With `ENV=stg` or `ENV=prod`, no request waits for the database without a limit, and
+connections are encrypted. The other environments set no limit. Migrations use their own
+connection: it is encrypted in the same way, but not limited.
 
 ## Limits
 
@@ -31,6 +31,37 @@ the application.
 - MariaDB has another setting for slow queries (`max_statement_time`), which this template
   does not use. The 35 seconds of the client apply there to reading queries too. MariaDB
   is not tested.
+
+## Encryption (TLS)
+
+| `DATABASE_SSL_MODE` | Encrypted | Certificate signed by a CA in `DATABASE_SSL_CA` | Host name matches |
+|---|---|---|---|
+| `disable` | no | | |
+| `require` | yes | not checked | not checked |
+| `verify-ca` | yes | checked | not checked |
+| `verify-full` | yes | checked | checked |
+
+Without the setting, `stg` and `prod` use `require`. The other environments leave it to
+the driver: PostgreSQL uses TLS if the server offers it, MySQL does not.
+
+The application, the worker, the MCP server and the migrations all follow it. From
+`require` on, a connection fails if the server offers no TLS. The exception is a Unix
+socket on PostgreSQL: the drivers use no TLS there, whatever the mode.
+
+- **Use `verify-full` where you can.** `require` encrypts, but does not check that the
+  server is your database. `DATABASE_SSL_CA` is the path of a PEM file; managed databases
+  publish theirs, for example the
+  [Amazon RDS bundles](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html).
+- **Use `disable` only on a network you trust**, for a database without TLS or a local
+  proxy that encrypts the connection itself. Nothing is encrypted then, and the server
+  is not checked.
+- **PostgreSQL's own variables still work.** If `DATABASE_SSL_MODE` is not set and
+  `PGSSLMODE` is, the drivers follow `PGSSLMODE`, `PGSSLROOTCERT` and the variables for
+  client certificates. `PGSSLMODE=prefer` and `allow` also accept a connection without
+  TLS. With `PGSSLROOTCERT` set, `require` checks the certificate like `verify-ca`, also
+  when it comes from `DATABASE_SSL_MODE`.
+- **Keep TLS options out of the other settings.** On MySQL, the migrations stop if
+  `DATABASE_NAME` carries one, such as `?ssl_disabled=true`.
 
 ## Connections That Die Without a Word
 

@@ -159,7 +159,8 @@ To go back, deploy the previous tag again. That does not undo a migration.
   well, copy the
   [certificate bundle for your region](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html)
   into the image, and set `PGSSLMODE=verify-full` and `PGSSLROOTCERT` to its path. Use the
-  same two values for the migrations.
+  same two values for the migrations. `DATABASE_SSL_MODE` and `DATABASE_SSL_CA`
+  [do the same](database-connections.md#encryption-tls) and win over them.
 - **The execution role has two AWS managed policies**, for writing logs and for joining the
   VPC. The second one may create and delete network interfaces in the whole account. Add
   permissions only for the resources you add.

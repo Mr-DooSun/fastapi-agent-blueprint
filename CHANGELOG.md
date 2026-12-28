@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
+- **Make sure your database accepts TLS if you run with `ENV=stg` or `ENV=prod`.** The
+  application and the migrations now connect to PostgreSQL and MySQL only over TLS, and
+  stop connecting if the database has none. Turn TLS on in the database before you
+  upgrade. If the network is trusted, or a local proxy encrypts the connection, set
+  `DATABASE_SSL_MODE=disable` for the application and for the migration job instead.
+  PostgreSQL deployments that set `PGSSLMODE` keep that behaviour. See
+  [the guide](docs/operations/database-connections.md#encryption-tls).
 - **Everyone signs in once after the upgrade**, customers and admins. In a rolling deploy,
   tokens and sessions made by the old version are refused by the new one. Finish the
   rollout quickly, or expect repeated sign-ins while both versions run.
@@ -60,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [a guide](docs/operations/aws-lambda.md) to the limits, the deployment order and the
   cost, with a section on Google Cloud Run. The template has not been deployed to AWS. The
   admin UI, WebSocket, the worker and the scheduler stay on a server.
+- `DATABASE_SSL_MODE` (`disable`, `require`, `verify-ca`, `verify-full`) and
+  `DATABASE_SSL_CA` choose how database connections are encrypted and whether the server's
+  certificate is checked. Use `verify-full` where you can.
 - CI checks the admin grids in a real browser (#519). To run the tests yourself, see
   [the command list](docs/ai/shared/commands.md#test).
 
@@ -81,6 +91,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python 3.15 (#519).
 - With `ENV=stg` or `ENV=prod`, a `*` in `ALLOWED_HOSTS` is refused unless
   `ALLOWED_HOSTS_ALLOW_ANY=true` is set (#521).
+- With `ENV=stg` or `ENV=prod`, `DATABASE_SSL_MODE` is `require` when nothing is set. A
+  MySQL connection that asks for TLS now fails if the server does not offer it.
 - With `ENV=stg` or `ENV=prod`, the client waits 35 seconds for PostgreSQL to answer
   instead of 30. The server's own limit of 30 seconds comes first, and the connection stays
   usable (#519). A new guide lists
@@ -101,6 +113,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `ENV=stg` or `ENV=prod`, a database connection that the network dropped silently no
   longer holds its request for ever, on PostgreSQL and MySQL (#505), and MySQL statements
   have a time limit (#504).
+- A `DATABASE_ENGINE` written with capitals, such as `PostgreSQL`, gets the time limits
+  and the session name too. It got neither before.
 - If a rollback fails because the connection is dead, the caller gets the original error,
   and a cancelled request stays cancelled (#505).
 - One stalled usage write no longer blocks the rows of other calls on PostgreSQL and

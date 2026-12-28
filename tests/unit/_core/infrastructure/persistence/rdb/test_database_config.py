@@ -49,6 +49,13 @@ def test_the_waits_are_bounded(env: str):
     assert DatabaseConfig.from_env(env, "sqlite").bounded_waits is False
 
 
+def test_the_engine_may_be_written_with_capitals():
+    for written, engine in (("PostgreSQL", "postgresql"), ("MySQL", "mysql")):
+        assert DatabaseConfig.from_env("prod", written) == DatabaseConfig.from_env(
+            "prod", engine
+        )
+
+
 def test_the_session_names_its_process():
     postgresql = DatabaseConfig.from_env("prod", application_name="worker")
     mysql = DatabaseConfig.from_env("prod", "mysql", application_name="worker")
