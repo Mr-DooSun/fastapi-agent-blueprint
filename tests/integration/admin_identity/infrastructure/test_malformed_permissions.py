@@ -121,7 +121,9 @@ async def test_saving_permissions_repairs_the_account(repository, saved):
     service = AdminIdentityService(admin_repository=repository)
     broken = (await _listed(repository))[_BAD]
 
-    await service.update_admin_permissions(broken.id, saved)
+    assert await service.update_admin_permissions(
+        broken.id, saved, username=_BAD, expected=broken.permissions
+    )
 
     repaired = (await _listed(repository))[_BAD]
     assert repaired.permissions == saved

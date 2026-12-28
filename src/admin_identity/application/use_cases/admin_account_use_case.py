@@ -1,20 +1,25 @@
 from __future__ import annotations
 
 import secrets
+from collections.abc import Sequence
 
 import structlog
 
 from src._core.common.security import verify_password_async
+from src._core.exceptions.base_exception import BaseCustomException
 from src._core.infrastructure.admin.permission_registry import AdminPermissionRegistry
 from src.admin_identity.domain.dtos.admin_identity_dto import (
     AdminIdentityDTO,
     CreateAdminAccountDTO,
 )
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
+    AdminAccountGoneException,
     AdminInvalidCredentialsException,
     AdminLastAccountsGuardException,
+    AdminPermissionsChangedException,
     AdminSelfActionForbiddenException,
     AdminSetupForbiddenException,
+    AdminUnknownPermissionException,
 )
 from src.admin_identity.domain.services.admin_auth_service import AdminAuthService
 from src.admin_identity.domain.services.admin_identity_service import (
@@ -99,6 +104,7 @@ class AdminAccountUseCase:
     async def create_account(
         self, dto: CreateAdminAccountDTO
     ) -> tuple[AdminIdentityDTO, str]:
+        self._refuse_unknown_keys(dto.permissions)
         temp_password = secrets.token_urlsafe(16)
         new_admin = await self._admin_identity_service.create_admin_account(
             dto, temp_password=temp_password
@@ -110,7 +116,28 @@ class AdminAccountUseCase:
         )
         return new_admin, temp_password
 
-    async def delete_account(self, admin_id: int, requesting_admin_id: int) -> None:
+    async def get_account(self, admin_id: int, username: str) -> AdminIdentityDTO:
+        """The account as stored now.
+
+        ``username`` is the one the caller was shown. A database may use the ID of a
+        deleted row again, so the ID alone can name a different account by now.
+        """
+        try:
+            admin = await self._admin_identity_service.get_data_by_data_id(
+                data_id=admin_id
+            )
+        except BaseCustomException as exc:
+            if exc.status_code == 404:
+                raise AdminAccountGoneException() from exc
+            raise
+        if admin.username != username:
+            raise AdminAccountGoneException()
+        return admin
+
+    async def delete_account(
+        self, admin_id: int, username: str, requesting_admin_id: int
+    ) -> AdminIdentityDTO:
+        """Delete the account the caller was shown. Returns it as it was stored."""
         if admin_id == requesting_admin_id:
             raise AdminSelfActionForbiddenException()
 
@@ -122,15 +149,35 @@ class AdminAccountUseCase:
         if remaining == 0:
             raise AdminLastAccountsGuardException()
 
-        await self._admin_identity_service.delete_data_by_data_id(data_id=admin_id)
+        deleted = await self._admin_identity_service.delete_admin_account(
+            admin_id, username=username
+        )
+        if deleted is None:
+            raise AdminAccountGoneException()
         _logger.info("admin_account_deleted", admin_id=admin_id)
+        return deleted
 
     async def update_permissions(
         self,
         admin_id: int,
+        username: str,
         permissions: list[str],
+        expected_permissions: list[str],
         requesting_admin_id: int,
     ) -> AdminIdentityDTO:
+        """Replace the permissions the caller was shown with ``permissions``.
+
+        ``expected_permissions`` are the ones the edit started from. If the account
+        holds others by now, nothing is stored: the edit would undo a change its
+        author never saw.
+        """
+        admin = await self.get_account(admin_id, username)
+        if set(admin.permissions) != set(expected_permissions):
+            raise AdminPermissionsChangedException()
+        # A stored key that this version does not know may stay (another version
+        # wrote it), but no save can add one.
+        self._refuse_unknown_keys(permissions, known_from=admin.permissions)
+
         if "accounts" not in permissions:
             remaining = (
                 await self._admin_identity_service.count_accounts_permission_holders(
@@ -140,15 +187,26 @@ class AdminAccountUseCase:
             if remaining == 0:
                 raise AdminLastAccountsGuardException()
 
-        is_known = self._permission_registry.is_valid_key
-        admin = await self._admin_identity_service.get_data_by_data_id(data_id=admin_id)
-        # A stored key this version does not know (another version wrote it) has
-        # no checkbox, so the caller cannot have meant to remove it. Unknown keys
-        # in the request are still dropped: this never adds a permission.
-        kept = [k for k in admin.permissions if not is_known(k)]
-        return await self._admin_identity_service.update_admin_permissions(
-            admin_id, [k for k in permissions if is_known(k)] + kept
+        updated = await self._admin_identity_service.update_admin_permissions(
+            admin_id,
+            list(dict.fromkeys(permissions)),
+            username=username,
+            expected=expected_permissions,
         )
+        if updated is None:
+            raise AdminPermissionsChangedException()
+        return updated
+
+    def _refuse_unknown_keys(
+        self, permissions: list[str], *, known_from: Sequence[str] = ()
+    ) -> None:
+        unknown = [
+            key
+            for key in dict.fromkeys(permissions)
+            if not self._permission_registry.is_valid_key(key) and key not in known_from
+        ]
+        if unknown:
+            raise AdminUnknownPermissionException(unknown)
 
     # ── Password change ──
 

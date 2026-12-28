@@ -1,3 +1,5 @@
+from collections.abc import Awaitable, Callable
+
 from nicegui import ui
 
 from src._core.infrastructure.admin import components as c
@@ -25,7 +27,9 @@ from src.admin_identity.domain.dtos.admin_identity_dto import (
     CreateAdminAccountDTO,
 )
 from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
+    AdminAccountGoneException,
     AdminLastAccountsGuardException,
+    AdminPermissionsChangedException,
     AdminSelfActionForbiddenException,
 )
 
@@ -157,7 +161,7 @@ def _render_admin_list(
     admins: list[AdminIdentityDTO],
     session: AdminSessionDTO,
     all_keys: list[str],
-    refresh_cb,
+    refresh_cb: Callable[[], Awaitable[None]],
 ) -> None:
     use_case = get_admin_account_use_case()
     requesting_admin_id = session.user_id
@@ -183,100 +187,24 @@ def _render_admin_list(
                         ).classes("text-caption text-negative")
                     else:
                         perms_text = (
-                            ", ".join(map(_permission_label, admin.permissions))
+                            ", ".join(
+                                _permission_label(key)
+                                + ("" if key in all_keys else " (unknown)")
+                                for key in admin.permissions
+                            )
                             or "(none)"
                         )
                         ui.label("Permissions: " + perms_text).classes("text-caption")
 
                 with ui.row().classes("q-gutter-sm"):
                     # ── Edit permissions button ──
-                    async def open_edit_perms(a=admin):
-                        with c.action_dialog("Edit permissions: " + a.username) as (
-                            dlg,
-                            _card,
-                        ):
-                            perm_cbs: dict[str, ui.checkbox] = {}
-                            with ui.row().classes("q-gutter-sm"):
-                                for key in all_keys:
-                                    perm_cbs[key] = ui.checkbox(
-                                        _permission_label(key),
-                                        value=key in (a.permissions or []),
-                                    )
-
-                            async def save_perms(a=a):
-                                selected = [k for k, cb in perm_cbs.items() if cb.value]
-                                before_perms = list(a.permissions or [])
-                                async with button_loading(save_btn):
-                                    if not await authorize_action(
-                                        session,
-                                        page_key="accounts",
-                                        audit=AdminAction.PERMISSIONS_UPDATE,
-                                        audit_domain="user",
-                                        record_id=str(a.id),
-                                    ):
-                                        return
-                                    try:
-                                        updated = await use_case.update_permissions(
-                                            admin_id=a.id,
-                                            permissions=selected,
-                                            requesting_admin_id=requesting_admin_id,
-                                        )
-                                    except AdminLastAccountsGuardException as exc:
-                                        await get_audit_logger().log(
-                                            action=AdminAction.PERMISSIONS_UPDATE,
-                                            domain="user",
-                                            result=AuditResult.FAILURE,
-                                            record_id=str(a.id),
-                                            before_state={"permissions": before_perms},
-                                            after_state={"permissions": selected},
-                                            failure_reason=exc.error_code,
-                                        )
-                                        ui.notify(
-                                            "Cannot remove the last accounts-permission holder",
-                                            type="negative",
-                                        )
-                                        return
-                                    except Exception as exc:  # noqa: BLE001 - delegated
-                                        await get_audit_logger().log(
-                                            action=AdminAction.PERMISSIONS_UPDATE,
-                                            domain="user",
-                                            result=AuditResult.FAILURE,
-                                            record_id=str(a.id),
-                                            before_state={"permissions": before_perms},
-                                            after_state={"permissions": selected},
-                                            failure_reason=getattr(
-                                                exc, "error_code", None
-                                            )
-                                            or type(exc).__name__,
-                                        )
-                                        await AdminErrorHandler.handle(
-                                            exc,
-                                            context="admin_account_update_permissions",
-                                        )
-                                        return
-                                await get_audit_logger().log(
-                                    action=AdminAction.PERMISSIONS_UPDATE,
-                                    domain="user",
-                                    result=AuditResult.SUCCESS,
-                                    record_id=str(a.id),
-                                    before_state={"permissions": before_perms},
-                                    # What was stored, which can hold more than
-                                    # the boxes ticked.
-                                    after_state={"permissions": updated.permissions},
-                                )
-                                ui.notify("Permissions updated", type="positive")
-                                dlg.close()
-                                await refresh_cb()
-
-                            with ui.row().classes("q-mt-md justify-end q-gutter-sm"):
-                                ui.button("Cancel", on_click=dlg.close).props("flat")
-                                save_btn = ui.button("Save", on_click=save_perms).props(
-                                    "color=primary"
-                                )
-
-                    ui.button(icon="edit", on_click=open_edit_perms).props(
-                        "flat round"
-                    ).tooltip("Edit permissions")
+                    edit_btn = ui.button(icon="edit").props("flat round")
+                    edit_btn.tooltip("Edit permissions")
+                    edit_btn.on_click(
+                        lambda _event, a=admin, b=edit_btn: _open_edit_dialog(
+                            session, a, all_keys, b, refresh_cb
+                        )
+                    )
 
                     # ── Remove admin button ──
                     async def open_remove_confirm(a=admin):
@@ -293,11 +221,15 @@ def _render_admin_list(
                                 record_id=str(a.id),
                             ):
                                 return False
-                            success = False
+                            success = gone = False
                             audit_failure_reason: str | None = None
+                            # From the database: the list may be older.
+                            stored: AdminIdentityDTO | None = None
                             try:
-                                await use_case.delete_account(
+                                stored = await use_case.get_account(a.id, a.username)
+                                stored = await use_case.delete_account(
                                     admin_id=a.id,
+                                    username=a.username,
                                     requesting_admin_id=requesting_admin_id,
                                 )
                                 success = True
@@ -310,6 +242,7 @@ def _render_admin_list(
                                     "Cannot remove the last accounts-permission holder"
                                 )
                             except Exception as exc:  # noqa: BLE001 - delegated
+                                gone = isinstance(exc, AdminAccountGoneException)
                                 audit_failure_reason = (
                                     getattr(exc, "error_code", None)
                                     or type(exc).__name__
@@ -324,12 +257,15 @@ def _render_admin_list(
                                 if success
                                 else AuditResult.FAILURE,
                                 record_id=str(a.id),
-                                before_state=safe_user_snapshot(a),
+                                before_state=safe_user_snapshot(stored)
+                                if stored
+                                else None,
                                 failure_reason=audit_failure_reason,
                             )
                             if success:
                                 c.toast_success("Admin '" + a.username + "' removed")
-                            return success
+                            # Gone also closes the dialog and redraws the list.
+                            return success or gone
 
                         await c.confirm_dialog(
                             "Remove admin: " + a.username + "?",
@@ -348,3 +284,131 @@ def _render_admin_list(
                     ui.button(icon="person_remove", on_click=open_remove_confirm).props(
                         "flat round color=negative " + disable_prop
                     ).tooltip(tooltip_msg)
+
+
+async def _open_edit_dialog(
+    session: AdminSessionDTO,
+    listed: AdminIdentityDTO,
+    all_keys: list[str],
+    edit_btn: ui.button,
+    refresh_cb: Callable[[], Awaitable[None]],
+) -> None:
+    """Edit the account as stored now, which may differ from the list on the page."""
+    use_case = get_admin_account_use_case()
+    async with button_loading(edit_btn):
+        if not await authorize_action(session, page_key="accounts"):
+            return
+        account = None
+        try:
+            account = await use_case.get_account(listed.id, listed.username)
+        except Exception as exc:  # noqa: BLE001 - delegated to handler
+            await AdminErrorHandler.handle(exc, context="admin_account_edit_open")
+            if not isinstance(exc, AdminAccountGoneException):
+                return
+    if account is None:
+        await refresh_cb()
+    else:
+        _draw_edit_dialog(session, account, all_keys, refresh_cb)
+
+
+def _draw_edit_dialog(
+    session: AdminSessionDTO,
+    account: AdminIdentityDTO,
+    all_keys: list[str],
+    refresh_cb: Callable[[], Awaitable[None]],
+) -> None:
+    """``account`` is what the boxes show, and what a save expects to replace."""
+    use_case = get_admin_account_use_case()
+    boxes: dict[str, ui.checkbox] = {}
+
+    def draw_boxes() -> None:
+        boxes.clear()
+        body.clear()
+        with body:
+            with ui.row().classes("q-gutter-sm"):
+                for key in all_keys:
+                    boxes[key] = ui.checkbox(
+                        _permission_label(key), value=key in account.permissions
+                    )
+            unknown = [key for key in account.permissions if key not in all_keys]
+            if unknown:
+                ui.label("Not used by this version").classes("text-subtitle2 q-mt-sm")
+                with ui.row().classes("q-gutter-sm"):
+                    for key in unknown:
+                        boxes[key] = ui.checkbox(key, value=True)
+
+    async def save_perms() -> None:
+        nonlocal account
+        selected = [key for key, box in boxes.items() if box.value]
+        failure: Exception | None = None
+        async with button_loading(save_btn):
+            if not await authorize_action(
+                session,
+                page_key="accounts",
+                audit=AdminAction.PERMISSIONS_UPDATE,
+                audit_domain="user",
+                record_id=str(account.id),
+            ):
+                return
+            before = account.permissions
+            try:
+                updated = await use_case.update_permissions(
+                    admin_id=account.id,
+                    username=account.username,
+                    permissions=selected,
+                    expected_permissions=account.permissions,
+                    requesting_admin_id=session.user_id,
+                )
+            except Exception as exc:  # noqa: BLE001 - reported below
+                failure = exc
+                if isinstance(exc, AdminPermissionsChangedException):
+                    # Show what is stored now, for the operator to review.
+                    try:
+                        account = await use_case.get_account(
+                            account.id, account.username
+                        )
+                        before = account.permissions
+                        draw_boxes()
+                    except Exception as read_exc:  # noqa: BLE001 - reported below
+                        failure = read_exc
+                gone = isinstance(failure, AdminAccountGoneException)
+                await get_audit_logger().log(
+                    action=AdminAction.PERMISSIONS_UPDATE,
+                    domain="user",
+                    result=AuditResult.FAILURE,
+                    record_id=str(account.id),
+                    before_state=None if gone else {"permissions": before},
+                    after_state={"permissions": selected},
+                    failure_reason=getattr(failure, "error_code", None)
+                    or type(failure).__name__,
+                )
+                if isinstance(failure, AdminLastAccountsGuardException):
+                    ui.notify(
+                        "Cannot remove the last accounts-permission holder",
+                        type="negative",
+                    )
+                else:
+                    await AdminErrorHandler.handle(
+                        failure, context="admin_account_update_permissions"
+                    )
+                if not gone:
+                    return
+            else:
+                await get_audit_logger().log(
+                    action=AdminAction.PERMISSIONS_UPDATE,
+                    domain="user",
+                    result=AuditResult.SUCCESS,
+                    record_id=str(account.id),
+                    before_state={"permissions": before},
+                    after_state={"permissions": updated.permissions},
+                )
+                ui.notify("Permissions updated", type="positive")
+        dlg.close()
+        await refresh_cb()
+
+    with c.action_dialog("Edit permissions: " + account.username) as (dlg, _card):
+        body = ui.column().classes("w-full")
+        draw_boxes()
+        with ui.row().classes("q-mt-md justify-end q-gutter-sm"):
+            ui.button("Cancel", on_click=dlg.close).props("flat")
+            save_btn = ui.button("Save", on_click=save_perms).props("color=primary")

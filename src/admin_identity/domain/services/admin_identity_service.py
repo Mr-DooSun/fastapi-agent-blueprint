@@ -105,12 +105,23 @@ class AdminIdentityService(
         return created
 
     async def update_admin_permissions(
-        self, admin_id: int, permissions: list[str]
-    ) -> AdminIdentityDTO:
-        return await self._admin_repository.update_data_by_data_id(
-            data_id=admin_id,
-            entity=UpdateAdminPermissionsDTO(permissions=permissions),
+        self,
+        admin_id: int,
+        permissions: list[str],
+        *,
+        username: str,
+        expected: list[str],
+    ) -> AdminIdentityDTO | None:
+        """None when the account or its permissions are not the expected ones."""
+        return await self._admin_repository.replace_permissions(
+            admin_id, permissions, username=username, expected=expected
         )
+
+    async def delete_admin_account(
+        self, admin_id: int, *, username: str
+    ) -> AdminIdentityDTO | None:
+        """The deleted account, or None when the ID is not that of ``username``."""
+        return await self._admin_repository.delete_account(admin_id, username=username)
 
     async def delete_by_username(self, username: str) -> bool:
         return await self._admin_repository.delete_data_by_username(username)

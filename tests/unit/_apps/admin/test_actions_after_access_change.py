@@ -40,6 +40,9 @@ class _Backend:
     async def list_admin_accounts(self) -> list:
         return [make_admin_identity_dto(id=2, username="target")]
 
+    async def get_account(self, admin_id: int, username: str):
+        return make_admin_identity_dto(id=admin_id, username=username)
+
     async def list_filtered(self, _filter: Any, *, page: int, page_size: int):
         self.calls.append(f"list page {page}")
         return [], 120
@@ -205,6 +208,16 @@ async def test_an_action_runs_only_while_the_access_lasts(
     assert screen.enabled_during_check == [False], "locked before the check"
     assert refusals == ([audit] if audit else [])
     assert len(screen.audited) == len(refusals)
+
+
+async def test_the_edit_dialog_opens_only_while_the_access_lasts(screen):
+    await screen.open(accounts.accounts_page)
+
+    screen.allowed = False
+    await screen.press("edit")
+
+    dialogs = [e for e in screen.client.elements.values() if isinstance(e, ui.dialog)]
+    assert dialogs == []
 
 
 async def test_an_audit_entry_opens_only_while_the_access_lasts(screen, monkeypatch):
