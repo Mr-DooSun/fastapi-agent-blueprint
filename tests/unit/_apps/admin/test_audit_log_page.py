@@ -45,6 +45,7 @@ async def _open(monkeypatch, total: int) -> list:
         return SimpleNamespace(user_id=1, username="ops")
 
     monkeypatch.setattr(audit_log, "require_auth", session)
+    monkeypatch.setattr("src._core.infrastructure.admin.auth.require_auth", session)
     monkeypatch.setattr(audit_log, "admin_layout", lambda *a, **k: None)
     monkeypatch.setattr(audit_log, "get_audit_repository", lambda: _Repository(total))
     monkeypatch.setattr(Client, "connected", _connected)
@@ -185,6 +186,7 @@ def _serve(monkeypatch, repository: _Recorder) -> None:
         return SimpleNamespace(user_id=1, username="ops")
 
     monkeypatch.setattr(audit_log, "require_auth", session)
+    monkeypatch.setattr("src._core.infrastructure.admin.auth.require_auth", session)
     monkeypatch.setattr(audit_log, "admin_layout", lambda *a, **k: None)
     monkeypatch.setattr(audit_log, "get_audit_repository", lambda: repository)
     monkeypatch.setattr(Client, "connected", _connected)

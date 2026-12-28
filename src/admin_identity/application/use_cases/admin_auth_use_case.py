@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from src._core.common.security import credential_digest
 from src.admin_identity.domain.dtos.admin_identity_dto import (
     AdminIdentityDTO,
     AdminSessionDTO,
@@ -28,10 +29,12 @@ class AdminAuthUseCase:
         admin_auth_service: AdminAuthService,
         admin_identity_service: AdminIdentityService,
         token_config: AdminTokenConfig,
+        session_secret: str,
     ) -> None:
         self._admin_auth_service = admin_auth_service
         self._admin_identity_service = admin_identity_service
         self._token_config = token_config
+        self._session_secret = session_secret
 
     # ── NiceGUI session flow (token-less, IC-155-1) ──
 
@@ -107,4 +110,5 @@ class AdminAuthUseCase:
             username=admin.username,
             password_temporary=admin.password_temporary,
             permissions=admin.permissions,
+            credential=credential_digest(admin.password, key=self._session_secret),
         )

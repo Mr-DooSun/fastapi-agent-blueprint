@@ -27,7 +27,7 @@ from src._core.infrastructure.admin.audit import (
     AuditResult,
 )
 from src._core.infrastructure.admin.audit.logger import get_audit_repository
-from src._core.infrastructure.admin.auth import require_auth
+from src._core.infrastructure.admin.auth import authorize_action, require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
 from src._core.infrastructure.admin.error_handler import (
     AdminErrorHandler,
@@ -149,6 +149,8 @@ async def audit_log_page() -> None:
         drawing = False
         try:
             async with button_loading(apply_btn):
+                if not await authorize_action(session, page_key="audit_log"):
+                    return
                 repo = get_audit_repository()
                 rows, total = [], 0
                 for attempt in range(3):
@@ -227,6 +229,8 @@ async def audit_log_page() -> None:
             return
         detail_loading = True
         try:
+            if not await authorize_action(session, page_key="audit_log"):
+                return
             repo = get_audit_repository()
             dto = await repo.get_by_id(audit_id)
             if detail_container.is_deleted:

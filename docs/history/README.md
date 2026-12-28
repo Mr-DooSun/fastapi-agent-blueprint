@@ -53,6 +53,7 @@ Read top-to-bottom; each builds on the ones above it.
 | [066](066-prompt-provider-contract.md) | Prompt Provider Contract | Implements ADR 046's deferred `get_active` contract with an inline provider; the boundary tail stays in code and runs last, and the ledger names the prompt. Langfuse rejected; operator editing comes as a minimal self-hosted store. |
 | [067](067-agent-catalog-and-ledger-run-observability.md) | Agent Catalog and Ledger-Based Run Observability | See workflows, do not build them: code-defined `pydantic-graph` diagrams, an agent registry and per-request call trees from the usage ledger, in the admin; visual workflow authoring rejected. |
 | [068](068-mcp-server-interface.md) | MCP Server Interface | Selected services as MCP tools from a separate, optional process: official SDK, Streamable HTTP and stdio, tools declared per domain, customer access tokens; `fastmcp`, SSE and mounting on the API server rejected. |
+| [069](069-account-bound-sessions.md) | Account-Bound Tokens and Sessions | Tokens and admin sessions carry a keyed digest of the stored password hash, so they end with a password change and never pass to another account with the same ID; extends the claim set and session keys of ADR 049. |
 
 ### 5. Process & harness governance
 
@@ -91,7 +92,7 @@ the rationale behind each archival bucket.
 
 ## Writing a new ADR
 
-Numbering continues sequentially (next free number is 068). Only add a new
+Numbering continues sequentially (next free number is 070). Only add a new
 ADR when the decision is **load-bearing** — i.e. it constrains how future
 code will be written, not merely which tool was picked. Purely
 operational choices can be captured in `CHANGELOG.md` or a PR description.

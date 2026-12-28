@@ -4,6 +4,7 @@
 - Date: 2026-06-01
 - Related issue: [#218](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/218)
 - Supersedes (partial): PR #154/#155 unified-table admin model. The admin-identity invariants IC-155-1~4 (project-dna §15.5) are re-defined against the new `admin_identity` bounded context rather than the shared `user` table. The customer JWT invariants IC-153-2/3/4/6 remain in force for **both** realms.
+- Amended by: [ADR 069](069-account-bound-sessions.md) adds one claim to the token shape (D2) and one key to the dashboard session (D5, ADR049-G5).
 - Constraints: ADR [047](047-governor-review-provenance-consolidation.md) Governor Footer contract and ADR [048](048-independent-review-generalization.md) independent-review modes remain unchanged. ADR [004](004-dto-entity-responsibility.md) unified-DTO rule applies to the new domain.
 
 ## Summary

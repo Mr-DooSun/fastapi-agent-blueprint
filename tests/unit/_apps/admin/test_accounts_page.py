@@ -17,6 +17,7 @@ from nicegui.page import page as Page  # noqa: E402
 from src._apps.admin.pages import accounts  # noqa: E402
 from src.admin_identity.domain.dtos.admin_identity_dto import (  # noqa: E402
     AdminIdentityDTO,
+    AdminSessionDTO,
 )
 
 _KEYS = ["accounts", "agents", "ai_usage", "audit_log", "old_key", "prompts"]
@@ -47,6 +48,7 @@ async def rendered(monkeypatch):
         return SimpleNamespace(user_id=1, username="ops")
 
     monkeypatch.setattr(accounts, "require_auth", session)
+    monkeypatch.setattr("src._core.infrastructure.admin.auth.require_auth", session)
     monkeypatch.setattr(accounts, "get_admin_account_use_case", _UseCase)
     monkeypatch.setattr(accounts, "admin_layout", lambda *a, **k: None)
     monkeypatch.setattr(
@@ -90,8 +92,9 @@ async def test_an_account_with_unreadable_permissions_is_listed_and_marked():
     async def nothing() -> None:
         return None
 
+    session = AdminSessionDTO(user_id=1, username="ops")
     with Client(Page("/_malformed_test")) as client:
-        accounts._render_admin_list([broken, ops], 1, _KEYS, nothing)  # noqa: SLF001
+        accounts._render_admin_list([broken, ops], session, _KEYS, nothing)  # noqa: SLF001
     elements = list(client.elements.values())
     texts = [e.text for e in elements if isinstance(e, ui.label)]
     edits = [e for e in elements if e.props.get("icon") == "edit"]

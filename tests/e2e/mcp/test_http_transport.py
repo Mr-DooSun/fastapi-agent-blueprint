@@ -187,9 +187,15 @@ async def _ledger(test_db, request_id: str) -> list[tuple[str, str | None]]:
         return [(row.status, row.error_code) for row in rows]
 
 
+async def _password_hash(container, user_id: int) -> str:
+    service = container.auth_container().user_service()
+    return (await service.get_data_by_data_id(data_id=user_id)).password
+
+
 def _signed(
     subject: str,
     *,
+    credential: str,
     secret: str = settings.jwt_secret_key,
     issuer: str = settings.jwt_issuer,
     audience: str = settings.jwt_audience,
@@ -204,13 +210,19 @@ def _signed(
         audience=audience,
         leeway_seconds=0,
     )
-    return JwtTokenCodec(config).encode(subject=subject, token_type="access")
+    return JwtTokenCodec(config).encode(
+        subject=subject, token_type="access", credential=credential
+    )
 
 
 class TestAuthentication:
-    async def test_the_control_token_is_accepted(self, mcp_url: str, tokens):
+    async def test_the_control_token_is_accepted(
+        self, mcp_url: str, mcp_container, tokens
+    ):
         """``_signed`` makes valid tokens, so the refusals below are not trivial."""
-        token = _signed(str(tokens.user.id))
+        user_id = tokens.user.id
+        credential = await _password_hash(mcp_container, user_id)
+        token = _signed(str(user_id), credential=credential)
         response = await _post(
             mcp_url, {"Authorization": f"Bearer {token}"}, json=_LIST_TOOLS
         )
@@ -224,15 +236,19 @@ class TestAuthentication:
     @pytest.mark.parametrize(
         "kind", ["malformed", "expired", "forged", "refresh", "admin"]
     )
-    async def test_a_wrong_token_is_refused(self, mcp_url: str, tokens, kind: str):
+    async def test_a_wrong_token_is_refused(
+        self, mcp_url: str, mcp_container, tokens, kind: str
+    ):
         user_id = str(tokens.user.id)
+        credential = await _password_hash(mcp_container, tokens.user.id)
         token = {
             "malformed": "not-a-token",
-            "expired": _signed(user_id, minutes=-5),
-            "forged": _signed(user_id, secret="f" * 32),
+            "expired": _signed(user_id, credential=credential, minutes=-5),
+            "forged": _signed(user_id, credential=credential, secret="f" * 32),
             "refresh": tokens.refresh_token,
             "admin": _signed(
                 user_id,
+                credential=credential,
                 secret=settings.admin_jwt_secret_key,
                 issuer=settings.admin_jwt_issuer,
                 audience=settings.admin_jwt_audience,

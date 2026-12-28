@@ -106,6 +106,9 @@ def _sign_in(monkeypatch: pytest.MonkeyPatch, *permissions: str) -> None:
         )
 
     monkeypatch.setattr(agents, "require_auth", require_auth)
+    monkeypatch.setattr(
+        "src._core.infrastructure.admin.auth.require_auth", require_auth
+    )
 
 
 async def _open(client) -> None:
@@ -322,7 +325,11 @@ async def _click(
 ) -> None:
     with client:
         await agents._run_sample(  # noqa: SLF001
-            "flow", sample, button or _button(client), refresh
+            AdminSessionDTO(user_id=1, username="operator"),
+            "flow",
+            sample,
+            button or _button(client),
+            refresh,
         )
 
 
@@ -330,6 +337,9 @@ async def _click(
 def audit(monkeypatch) -> _Audit:
     audit = _Audit()
     monkeypatch.setattr(agents, "get_audit_logger", lambda: audit)
+    monkeypatch.setattr(
+        "src._core.infrastructure.admin.auth.get_audit_logger", lambda: audit
+    )
     return audit
 
 

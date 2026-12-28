@@ -81,6 +81,11 @@ class AdminSessionDTO(BaseModel):
     role: str = ADMIN_SESSION_ROLE
     password_temporary: bool = False
     permissions: list[str] = Field(default_factory=list)
+    credential: str = Field(
+        default="",
+        repr=False,
+        description="Digest of the stored password hash. Empty matches no session.",
+    )
 
 
 class BootstrapAdminDTO(BaseModel):

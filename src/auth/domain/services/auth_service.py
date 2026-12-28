@@ -72,8 +72,9 @@ class AuthService:
 
     async def get_user_from_access_token(self, token: str) -> UserDTO:
         payload = self._decode_token(token, expected_type=ACCESS_TOKEN_TYPE)
-        user_id = self._user_id_from_payload(payload)
-        return await self.get_user_by_id(user_id)
+        user = await self.get_user_by_id(self._user_id_from_payload(payload))
+        self._require_same_credential(payload, user)
+        return user
 
     async def get_user_by_id(self, user_id: int) -> UserDTO:
         try:
@@ -95,6 +96,7 @@ class AuthService:
             if exc.status_code == 404:
                 raise InvalidTokenException() from exc
             raise
+        self._require_same_credential(payload, user)
         return await self.issue_token_pair(user)
 
     async def revoke_all_tokens_for_user(self, user_id: int) -> int:
@@ -133,7 +135,13 @@ class AuthService:
         return token_row
 
     def _encode_token(self, *, user: UserDTO, token_type: str) -> str:
-        return self._codec.encode(subject=str(user.id), token_type=token_type)
+        return self._codec.encode(
+            subject=str(user.id), token_type=token_type, credential=user.password
+        )
+
+    def _require_same_credential(self, payload: dict[str, Any], user: UserDTO) -> None:
+        if not self._codec.matches_credential(payload, user.password):
+            raise InvalidTokenException()
 
     def _decode_token(self, token: str, *, expected_type: str) -> dict[str, Any]:
         try:

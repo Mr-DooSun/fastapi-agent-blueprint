@@ -25,11 +25,15 @@ from uuid import uuid4
 
 import jwt
 
+from src._core.common.security import credential_digest
+
 ACCESS_TOKEN_TYPE = "access"  # noqa: S105
 REFRESH_TOKEN_TYPE = "refresh"  # noqa: S105
 
-# Canonical JWT claim shape (IC-153-4). Binding across every realm.
-REQUIRED_CLAIMS = ["sub", "jti", "type", "iat", "exp", "iss", "aud"]
+# Canonical JWT claim shape (IC-153-4, extended by ADR 069). Binding across every
+# realm. ``crd`` is the digest of the credential: `sub` alone does not say which
+# account a token was issued to, because a database may use an id again.
+REQUIRED_CLAIMS = ["sub", "jti", "type", "iat", "exp", "iss", "aud", "crd"]
 
 
 class JwtCodecError(Exception):
@@ -61,7 +65,12 @@ class JwtTokenCodec:
     def __init__(self, config: JwtCodecConfig) -> None:
         self._config = config
 
-    def encode(self, *, subject: str, token_type: str) -> str:
+    def encode(self, *, subject: str, token_type: str, credential: str) -> str:
+        """Sign a token for ``subject``.
+
+        ``credential`` is the account's stored password hash. Only a keyed digest
+        of it goes into the token.
+        """
         now = datetime.now(UTC)
         if token_type == ACCESS_TOKEN_TYPE:
             expires_at = now + timedelta(minutes=self._config.access_token_minutes)
@@ -75,6 +84,7 @@ class JwtTokenCodec:
             "exp": expires_at,
             "iss": self._config.issuer,
             "aud": self._config.audience,
+            "crd": credential_digest(credential, key=self._config.secret_key),
         }
         return jwt.encode(
             payload,
@@ -101,6 +111,15 @@ class JwtTokenCodec:
         if payload.get("type") != expected_type:
             raise InvalidTokenError()
         return payload
+
+    def matches_credential(self, payload: dict[str, Any], credential: str) -> bool:
+        """Whether a decoded token was issued for this stored password hash.
+
+        ``decode`` cannot check this, because it does not know the account. Every
+        caller that resolves ``sub`` to an account must.
+        """
+        expected = credential_digest(credential, key=self._config.secret_key)
+        return hmac.compare_digest(str(payload["crd"]).encode(), expected.encode())
 
     def hash_token(self, token: str) -> str:
         return hmac.new(

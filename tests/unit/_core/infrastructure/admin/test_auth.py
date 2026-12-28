@@ -12,6 +12,7 @@ from src.admin_identity.domain.exceptions.admin_identity_exceptions import (
 )
 
 _TEST_PAGE_KEY = "test_page"
+_CREDENTIAL = "digest-of-the-current-password-hash"
 USER_ROLE_ADMIN = ADMIN_SESSION_ROLE
 USER_ROLE_USER = "user"
 
@@ -28,6 +29,7 @@ class FakeUseCase:
             username="admin",
             role=USER_ROLE_ADMIN,
             permissions=[_TEST_PAGE_KEY],
+            credential=_CREDENTIAL,
         )
         self.exc = exc
         self.login_requests = []
@@ -91,7 +93,9 @@ async def test_authenticate_treats_invalid_input_as_invalid_credentials(admin_st
 
 def test_login_and_logout_store_no_tokens(admin_storage):
     user_storage, _ = admin_storage
-    session = AdminSessionDTO(user_id=7, username="root", role=USER_ROLE_ADMIN)
+    session = AdminSessionDTO(
+        user_id=7, username="root", role=USER_ROLE_ADMIN, credential=_CREDENTIAL
+    )
 
     admin_auth.AdminAuthProvider.login(session)
 
@@ -100,6 +104,7 @@ def test_login_and_logout_store_no_tokens(admin_storage):
         "user_id": 7,
         "username": "root",
         "role": USER_ROLE_ADMIN,
+        "credential": _CREDENTIAL,
     }
     assert "access_token" not in user_storage
     assert "refresh_token" not in user_storage
@@ -107,9 +112,7 @@ def test_login_and_logout_store_no_tokens(admin_storage):
     admin_auth.AdminAuthProvider.logout()
 
     # logout pops all IC-155-1 session keys
-    assert not any(
-        k in user_storage for k in ("authenticated", "user_id", "username", "role")
-    )
+    assert user_storage == {}
 
 
 @pytest.mark.asyncio
@@ -150,6 +153,7 @@ async def test_require_auth_refreshes_admin_session(admin_storage):
             "user_id": 1,
             "username": "stale",
             "role": USER_ROLE_ADMIN,
+            "credential": _CREDENTIAL,
         }
     )
     use_case = FakeUseCase(
@@ -158,6 +162,7 @@ async def test_require_auth_refreshes_admin_session(admin_storage):
             username="fresh",
             role=USER_ROLE_ADMIN,
             permissions=[_TEST_PAGE_KEY],
+            credential=_CREDENTIAL,
         )
     )
     admin_auth.configure_admin_auth_provider(
@@ -181,6 +186,7 @@ async def test_require_auth_redirects_when_session_refresh_is_denied(admin_stora
             "user_id": 1,
             "username": "stale",
             "role": USER_ROLE_ADMIN,
+            "credential": _CREDENTIAL,
         }
     )
     use_case = FakeUseCase(exc=AdminInvalidCredentialsException())
@@ -207,6 +213,7 @@ async def test_require_auth_redirects_to_change_password_for_temp_password_sessi
             "user_id": 1,
             "username": "admin",
             "role": USER_ROLE_ADMIN,
+            "credential": _CREDENTIAL,
         }
     )
     use_case = FakeUseCase(
@@ -216,6 +223,7 @@ async def test_require_auth_redirects_to_change_password_for_temp_password_sessi
             role=USER_ROLE_ADMIN,
             password_temporary=True,
             permissions=[_TEST_PAGE_KEY],
+            credential=_CREDENTIAL,
         )
     )
     admin_auth.configure_admin_auth_provider(
@@ -238,6 +246,7 @@ async def test_require_auth_redirects_to_dashboard_for_page_not_in_permissions(
             "user_id": 1,
             "username": "admin",
             "role": USER_ROLE_ADMIN,
+            "credential": _CREDENTIAL,
         }
     )
     use_case = FakeUseCase(
@@ -246,6 +255,7 @@ async def test_require_auth_redirects_to_dashboard_for_page_not_in_permissions(
             username="admin",
             role=USER_ROLE_ADMIN,
             permissions=["other_page"],  # _TEST_PAGE_KEY not included
+            credential=_CREDENTIAL,
         )
     )
     admin_auth.configure_admin_auth_provider(
@@ -279,6 +289,7 @@ async def test_require_auth_allowlisted_returns_session_when_authenticated(
             "user_id": 1,
             "username": "admin",
             "role": USER_ROLE_ADMIN,
+            "credential": _CREDENTIAL,
         }
     )
     use_case = FakeUseCase()
@@ -290,3 +301,43 @@ async def test_require_auth_allowlisted_returns_session_when_authenticated(
     assert result is not None
     assert result.username == "admin"
     assert fake_navigate.target is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("stored", "current"),
+    [
+        ("digest-of-an-earlier-password-hash", _CREDENTIAL),
+        (None, _CREDENTIAL),  # signed in before the session held a credential
+        ("", ""),  # nothing to compare is not a match
+    ],
+)
+async def test_a_session_ends_when_its_credential_is_not_the_current_one(
+    admin_storage, stored, current
+):
+    user_storage, fake_navigate = admin_storage
+    user_storage.update(
+        {
+            "authenticated": True,
+            "user_id": 1,
+            "username": "admin",
+            "role": USER_ROLE_ADMIN,
+        }
+    )
+    if stored is not None:
+        user_storage["credential"] = stored
+    use_case = FakeUseCase(
+        session=AdminSessionDTO(
+            user_id=1,
+            username="admin",
+            permissions=[_TEST_PAGE_KEY],
+            credential=current,
+        )
+    )
+    admin_auth.configure_admin_auth_provider(
+        admin_auth.AdminAuthProvider(lambda: use_case)
+    )
+
+    assert await admin_auth.require_auth(page_key=_TEST_PAGE_KEY) is None
+    assert fake_navigate.target == "/admin/login"
+    assert user_storage == {}

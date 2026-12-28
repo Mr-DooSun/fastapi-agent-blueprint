@@ -63,6 +63,7 @@ class AdminIdentityContainer(containers.DeclarativeContainer):
         admin_auth_service=admin_auth_service,
         admin_identity_service=admin_identity_service,
         token_config=admin_token_config,
+        session_secret=settings.admin_storage_secret,
     )
 
     permission_registry = providers.Singleton(AdminPermissionRegistry)
