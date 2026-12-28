@@ -187,16 +187,16 @@ perf-test:
 
 ## Run linter
 lint:
-	uv run ruff check src/
+	uv run ruff check .
 
 ## Run formatter
 format:
-	uv run ruff format src/
+	uv run ruff format .
 
 ## Run fast local checks (lint + format check + core tests)
 check-core:
-	uv run ruff check src/ && \
-	uv run ruff format --check src/ && \
+	uv run ruff check . && \
+	uv run ruff format --check . && \
 	uv run pytest tests/ -v \
 		--ignore=tests/unit/_core/infrastructure/persistence/nosql \
 		--ignore=tests/integration
@@ -209,8 +209,8 @@ check-full:
 	uv sync --group dev --extra admin --extra aws --extra mcp --extra pydantic-ai --extra pydantic-ai-duckduckgo --extra otel --extra sqs --extra rabbitmq && \
 	docker compose -f docker-compose.local.yml up -d dynamodb-local && \
 	sleep 2 && \
-	uv run ruff check src/ && \
-	uv run ruff format --check src/ && \
+	uv run ruff check . && \
+	uv run ruff format --check . && \
 	uv run pytest tests/ -v
 
 ## Run no-extra minimal-install regression in an isolated uv environment

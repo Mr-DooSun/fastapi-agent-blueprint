@@ -246,6 +246,7 @@ _HTML_ANCHOR_RE = re.compile(
     r"""<[a-z][a-z0-9]*\b[^>]*?\s(?:id|name)=["'](?P<value>[^"']+)["']""", re.I
 )
 _INLINE_IMAGE_OR_LINK_RE = re.compile(r"!?\[(?P<label>[^\]]*)\]\([^)]*\)")
+_CODE_OR_EMPHASIS_RE = re.compile(_CODE_SPAN_RE.pattern + r"|[*_~]")
 
 
 def slugify_heading(heading: str) -> str:
@@ -253,10 +254,10 @@ def slugify_heading(heading: str) -> str:
     drop everything that is not alphanumeric / hyphen / underscore, spaces to
     hyphens. Non-ASCII letters are alphanumeric and are kept (``docs/README.ko.md``
     relies on this)."""
-    text = re.sub(r"`+", "", heading)
-    text = _INLINE_IMAGE_OR_LINK_RE.sub(lambda m: m.group("label"), text)
+    text = _INLINE_IMAGE_OR_LINK_RE.sub(lambda m: m.group("label"), heading)
     text = re.sub(r"<[^>]+>", "", text)
-    text = re.sub(r"[*_~]", "", text)
+    # Consume whole code spans before stripping emphasis from surrounding prose.
+    text = _CODE_OR_EMPHASIS_RE.sub(lambda m: m.group("body") or "", text)
     return "".join(
         char if (char.isalnum() or char in "-_") else "-" if char in " \t" else ""
         for char in text.strip().lower()

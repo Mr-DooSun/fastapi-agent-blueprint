@@ -73,7 +73,9 @@ async def http_exception_handler(
             error_code=f"HTTP_{exc.status_code}",
         )
     )
-    return JSONResponse(status_code=exc.status_code, content=content)
+    return JSONResponse(
+        status_code=exc.status_code, content=content, headers=exc.headers
+    )
 
 
 async def custom_exception_handler(

@@ -40,7 +40,7 @@ Thank you for your interest in contributing. The first section is all you need f
    make test                           # all tests, on SQLite in memory
    ```
 
-   `make check` is a faster loop, but it lints only `src/` and skips the integration tests, so it can pass while CI fails.
+   `make check` is a faster loop with the same lint and format scope, but it skips the integration tests, so it can still pass while CI fails.
 6. **Open the pull request** against `main` and fill in the [template](.github/pull_request_template.md). See [what to fill in](#what-to-fill-in-on-the-pull-request). Keep "Allow edits by maintainers" checked.
 
 ### What to fill in on the pull request
