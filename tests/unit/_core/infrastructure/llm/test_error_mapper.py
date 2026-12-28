@@ -166,6 +166,45 @@ class TestProviderExceptionsStillMap:
 
 
 class TestUnrecognisedProviderErrorFallsThrough:
+    @pytest.mark.parametrize(
+        ("status_code", "message", "expected"),
+        [
+            (401, "Incorrect API key provided", LLMAuthenticationException),
+            (403, "Project has no access", LLMAuthenticationException),
+            (429, "You exceeded your current quota", LLMRateLimitException),
+            (404, "The model `x` does not exist", LLMModelNotFoundException),
+        ],
+    )
+    def test_provider_status_code_maps(self, status_code, message, expected):
+        """#567: one class for every failure, and no keyword in the message."""
+        exc = _provider_exc("ModelHTTPError", message, "pydantic_ai.exceptions")
+        exc.status_code = status_code
+        assert isinstance(try_map_llm_error(exc), expected)
+
+    @pytest.mark.parametrize("status_code", [400, 500, 503])
+    def test_other_provider_status_codes_are_not_mapped(self, status_code):
+        exc = _provider_exc(
+            "ModelHTTPError", "request failed", "pydantic_ai.exceptions"
+        )
+        exc.status_code = status_code
+        assert try_map_llm_error(exc) is None
+
+    @pytest.mark.parametrize("status_code", [401, 404, 429])
+    def test_non_provider_status_code_is_not_mapped(self, status_code):
+        """An outbound call to another service must stay a logged 500."""
+        exc = _provider_exc("HTTPStatusError", "request failed", "httpx")
+        exc.status_code = status_code
+        assert try_map_llm_error(exc) is None
+
+    def test_real_pydantic_ai_http_error_maps(self):
+        exceptions = pytest.importorskip("pydantic_ai.exceptions")
+        exc = exceptions.ModelHTTPError(
+            status_code=401,
+            model_name="m",
+            body={"message": "Incorrect API key provided"},
+        )
+        assert isinstance(try_map_llm_error(exc), LLMAuthenticationException)
+
     def test_provider_exception_with_no_signal_returns_none(self):
         """A provider error the mapper cannot classify must return None so the
         caller produces a logged, alerted 500 — not a guessed 4xx."""

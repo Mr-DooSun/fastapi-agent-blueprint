@@ -122,6 +122,17 @@ def _classify(exc: Exception) -> LLMException | None:
     if not _is_provider_exception(exc):
         return None
 
+    # The provider's HTTP status is the reliable signal where there is one:
+    # PydanticAI raises one class (`ModelHTTPError`) for every failure, and the
+    # message text varies by provider ("Incorrect API key provided").
+    status_code = getattr(exc, "status_code", None)
+    if status_code == 429:
+        return LLMRateLimitException()
+    if status_code in (401, 403):
+        return LLMAuthenticationException()
+    if status_code == 404:
+        return LLMModelNotFoundException()
+
     type_name = type(exc).__name__.lower().replace("_", "")
     error_str = str(exc).lower()
 
