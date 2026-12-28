@@ -10,6 +10,8 @@ from src._core.infrastructure.persistence.rdb.database import Database
 from ...domain.dtos.link_dto import LinkDTO
 from ..database.models.link_model import LinkModel
 
+_DELETE_BATCH_SIZE = 1000
+
 
 class LinkRepository(BaseRepository[LinkDTO]):
     def __init__(self, database: Database) -> None:
@@ -48,19 +50,26 @@ class LinkRepository(BaseRepository[LinkDTO]):
             return True
 
     async def delete_expired(self, cutoff: datetime) -> int:
-        naive_cutoff = self._to_naive_utc(cutoff)
-        async with self.database.session() as session:
-            result = await session.execute(
-                delete(LinkModel).where(
-                    LinkModel.expires_at.is_not(None),
-                    LinkModel.expires_at < naive_cutoff,
+        """Commit each batch so a timeout leaves earlier deletions intact."""
+        expired = LinkModel.expires_at < self._to_naive_utc(cutoff)
+        batch = (
+            select(LinkModel.id)
+            .where(expired)
+            .order_by(LinkModel.expires_at, LinkModel.id)
+            .limit(_DELETE_BATCH_SIZE)
+        )
+        deleted = 0
+        while True:
+            async with self.database.session() as session:
+                ids = (await session.scalars(batch)).all()
+                if not ids:
+                    return deleted
+                # A link may have been extended since we selected its ID.
+                result = await session.execute(
+                    delete(LinkModel).where(LinkModel.id.in_(ids), expired)
                 )
-            )
-            await session.commit()
-            # `session.execute` is typed `Result[Any]`, but a DML statement returns
-            # a `CursorResult` — which is where `rowcount` lives. Same shape as the
-            # fix in `_core/infrastructure/admin/audit/repository.py`.
-            return cast(CursorResult, result).rowcount or 0
+                await session.commit()
+                deleted += cast(CursorResult, result).rowcount or 0
 
     @staticmethod
     def _to_naive_utc(value: datetime) -> datetime:
