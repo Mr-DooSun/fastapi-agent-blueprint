@@ -6,10 +6,14 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from src._core.exceptions.exception_handlers import http_exception_handler
 
 
-def test_method_not_allowed_preserves_allow_header() -> None:
+@pytest.fixture
+def app() -> FastAPI:
     app = FastAPI()
-    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+    app.exception_handler(StarletteHTTPException)(http_exception_handler)
+    return app
 
+
+def test_method_not_allowed_preserves_allow_header(app: FastAPI) -> None:
     @app.post("/login")
     async def login() -> None:
         pass
@@ -30,10 +34,9 @@ def test_method_not_allowed_preserves_allow_header() -> None:
     ("status", "header", "value"),
     [(401, "WWW-Authenticate", "Bearer"), (429, "Retry-After", "60")],
 )
-def test_explicit_http_exception_headers(status: int, header: str, value: str) -> None:
-    app = FastAPI()
-    app.add_exception_handler(StarletteHTTPException, http_exception_handler)
-
+def test_explicit_http_exception_headers(
+    app: FastAPI, status: int, header: str, value: str
+) -> None:
     @app.get("/")
     async def fail() -> None:
         raise HTTPException(status_code=status, headers={header: value})
