@@ -159,7 +159,7 @@ the `admin_identity` domain; the bootstrap account only opens the first-admin se
 
 ## Troubleshooting
 
-- **Python 3.15: `Failed to build watchfiles`, or no page at `/admin`** — the admin
+- **Python 3.15: `make quickstart` stops with `Dependency install failed`** — the admin
   extra has no Python 3.15 wheels yet
   ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)). Use 3.14;
   uv downloads it if needed: `UV_PYTHON=3.14 make quickstart`

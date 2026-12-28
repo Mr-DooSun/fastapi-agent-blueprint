@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The first-domain tutorial and the scaffolding reference gave the server bootstrap
   function a `database` argument that the application does not pass, so the server failed
   to start.
+- Example READMEs: the chatbot examples now install the `pydantic-ai` extra that a real
+  model needs, and the `url_shortener` cleanup snippet exits when it is done.
 
 ## [0.14.0] - 2026-12-28
 

@@ -103,7 +103,7 @@ uv run python run_server_local.py --env local
 ```
 </details>
 
-If `uv` picks Python 3.15, run `UV_PYTHON=3.12 make setup`: some optional packages do not install on 3.15 yet.
+If `uv` picks Python 3.15, run `UV_PYTHON=3.14 make setup`: some optional packages do not install on 3.15 yet.
 
 ## Project structure
 
@@ -141,7 +141,7 @@ make test-pg                   # against PostgreSQL (Docker, _env/local.env)
 make test-dynamo               # against DynamoDB Local (Docker, _env/local.env)
 ```
 
-Tests for optional features skip when the extra is not installed. CI installs every extra and runs the tests on SQLite, PostgreSQL and MySQL.
+Tests for optional features skip when the extra is not installed. CI installs most extras and runs the tests on SQLite, PostgreSQL and MySQL.
 
 CI also runs `pyright`, the only type checker here, over the scope in `[tool.pyright] include`. If you changed `src/`, run it with the extras CI uses:
 
