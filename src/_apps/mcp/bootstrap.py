@@ -33,7 +33,7 @@ from src._core.infrastructure.observability.otel_bootstrap import (
 SERVER_NAME = "fastapi-agent-blueprint"
 MCP_PATH = "/mcp"
 # Kept in step with pyproject.toml by tests/unit/_apps/mcp_server/test_exposed_tools.py.
-SERVER_VERSION = "0.13.0"
+SERVER_VERSION = "0.14.0"
 MAX_REQUEST_BYTES = 1024 * 1024
 
 _LOOPBACK = ("127.0.0.1:*", "localhost:*", "[::1]:*")

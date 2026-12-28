@@ -16,11 +16,11 @@ you to understand and address the issue.
 
 | Version  | Supported |
 |----------|-----------|
-| 0.13.x   | Yes       |
-| < 0.13.0 | No        |
+| 0.14.x   | Yes       |
+| < 0.14.0 | No        |
 
 Pre-1.0: only the latest minor line receives security fixes. Upgrade to the
-newest `0.13.x` patch to pick them up.
+newest `0.14.x` patch to pick them up.
 
 ## Disclosure Policy
 
