@@ -13,7 +13,7 @@ help:
 
 ## Setup development environment (includes admin + aws extras for full dev coverage)
 setup:
-	uv venv && uv sync --group dev --extra admin --extra aws && uv run pre-commit install && uv run pre-commit install --hook-type commit-msg
+	uv venv --allow-existing && uv sync --group dev --extra admin --extra aws && uv run pre-commit install && uv run pre-commit install --hook-type commit-msg
 
 # Idempotent and tool-independent: worktree managers (Paseo, Orca) point their
 # post-create hook here, and it also works when run by hand. Tools that read
@@ -52,7 +52,14 @@ quickstart:
 	@# aws extra, so if it was importable before the sync and is gone after, this
 	@# was a development environment.
 	@had_extras=$$(ls -d .venv/lib/python*/site-packages/aioboto3 2>/dev/null | head -1); \
-	uv sync --extra admin; \
+	uv sync --extra admin || { \
+		echo ""; \
+		echo "!  Dependency install failed, so the server was not started."; \
+		echo "!  Python 3.12.9 to 3.14 is supported here. If uv picked 3.15, run:"; \
+		echo "!      UV_PYTHON=3.14 make quickstart"; \
+		echo ""; \
+		exit 1; \
+	}; \
 	if [ -n "$$had_extras" ] && [ ! -d "$$had_extras" ]; then \
 		echo ""; \
 		echo "!  This was a development environment. The sync above uninstalled the"; \
@@ -64,7 +71,9 @@ quickstart:
 	fi
 	@echo "→ Starting FastAPI server on http://127.0.0.1:8001"
 	@echo "  API docs:   http://127.0.0.1:8001/docs"
-	@echo "  Admin:      http://127.0.0.1:8001/admin (admin / admin)"
+	@echo "  Admin:      http://127.0.0.1:8001/admin"
+	@echo "              new database: admin / admin opens the first-admin setup"
+	@echo "              after make demo: demoadmin / demoadmin123"
 	@echo "  Run demo:   make demo  (in another terminal)"
 	@uv run python run_server_local.py --env quickstart
 
