@@ -252,7 +252,7 @@ Use domain-local Protocol + Adapter when the output DTO is domain-specific (not 
 12. `src/{name}/interface/server/bootstrap/{name}_bootstrap.py`
     - `create_{name}_container()` — `wire(packages=["src.{name}.interface.server.routers"])`
     - `setup_{name}_routes(app)` — `app.include_router(prefix="/v1", tags=["{name}"])`
-    - `bootstrap_{name}_domain(app, database, {name}_container)`
+    - `bootstrap_{name}_domain(app, {name}_container)`
 13. `src/{name}/interface/admin/configs/{name}_admin_config.py`
     - Admin page config: refer to **project-dna.md section 11**
     - `{name}_admin_page = BaseAdminPage(...)` with `ColumnConfig` for each DTO field
