@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
 ### Upgrading
 
 - **Make sure your database accepts TLS if you run with `ENV=stg` or `ENV=prod`.** The
@@ -16,9 +18,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `DATABASE_SSL_MODE=disable` for the application and for the migration job instead.
   PostgreSQL deployments that set `PGSSLMODE` keep that behaviour. See
   [the guide](docs/operations/database-connections.md#encryption-tls).
+- **Check `ALLOWED_HOSTS` if you run with `ENV=stg` or `ENV=prod`** (#521). A `*` in the
+  list now stops the start, for the worker and the MCP server too if they read the same
+  settings. List each host (`*.example.com` is accepted), and keep `127.0.0.1` if you use
+  the health check of our Docker image. If you cannot list every host, set
+  `ALLOWED_HOSTS_ALLOW_ANY=true`.
 - **Everyone signs in once after the upgrade**, customers and admins. In a rolling deploy,
   tokens and sessions made by the old version are refused by the new one. Finish the
   rollout quickly, or expect repeated sign-ins while both versions run.
+- **MySQL: repair the database once if it stopped at `0005_add_user_role`, and change one
+  column** (#503). Before this version `alembic upgrade head` failed in
+  `0006_user_admin_permissions`, and the next try fails until the database is repaired.
+  Every MySQL database that v0.13.0 or an older version created also needs one
+  `ALTER TABLE`, for document texts over 64 KB. For both, see "MySQL Database Stuck at
+  `0005_add_user_role`" in [the migration guide](docs/operations/rdb-migrations.md).
+- **MySQL with `ENV=stg` or `ENV=prod`: statements now have a time limit** (#504). A
+  statement that only reads, or that waits for a lock, fails after 30 seconds, and a write
+  after 35 seconds. They had no limit from the application before. Split longer statements
+  into batches, or run them outside the application. Migrations are not limited.
+- **No new migration.** A PostgreSQL or SQLite database that v0.13.0 created or upgraded is
+  already current.
 - **Pass the new arguments if your code uses these classes**: `JwtTokenCodec.encode` needs
   `credential`, and `AdminAuthUseCase` needs `session_secret`. Code of your own that looks
   up the account of a decoded token must also call `JwtTokenCodec.matches_credential`.
@@ -30,33 +49,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `username` and `expected_permissions`, and `delete_account` takes `username`. Both raise
   `AdminAccountGoneException` when the account no longer exists or the ID belongs to
   another account. `update_permissions` can also raise `AdminPermissionsChangedException`.
-- **Check `ALLOWED_HOSTS` if you run with `ENV=stg` or `ENV=prod`** (#521). A `*` in the
-  list now stops the start, for the worker and the MCP server too if they read the same
-  settings. List each host (`*.example.com` is accepted), and keep `127.0.0.1` if you use
-  the health check of our Docker image. If you cannot list every host, set
-  `ALLOWED_HOSTS_ALLOW_ANY=true`.
-- **MySQL: repair the database once if it stopped at `0005_add_user_role`, and change one
-  column** (#503). Before this version `alembic upgrade head` failed in
-  `0006_user_admin_permissions`, and the next try fails until the database is repaired.
-  Every MySQL database that v0.13.0 or an older version created also needs one
-  `ALTER TABLE`, for document texts over 64 KB. For both, see "MySQL Database Stuck at
-  `0005_add_user_role`" in [the migration guide](docs/operations/rdb-migrations.md).
-- **MySQL with `ENV=stg` or `ENV=prod`: statements now have a time limit** (#504). A
-  statement that only reads, or that waits for a lock, fails after 30 seconds, and a write
-  after 35 seconds. They had no limit from the application before. Split longer statements
-  into batches, or run them outside the application. Migrations are not limited.
+- **Run `uv sync`** (#506, #503). It replaces mako 1.4.0, which was withdrawn from PyPI,
+  and installs `cryptography`, which the default login of MySQL 8 needs.
 - **Add `worker` and `mcp` to filters on `application_name = 'server_api'`** (#519). With
   `ENV=stg` or `ENV=prod`, the worker and the MCP server had that name too in
   `pg_stat_activity`.
 - **Add `agent_usage_record_unconfirmed` to alerts on `agent_usage_record_failed`**
   (#519). A usage write that is stopped at its 30-second limit is logged under the new
-  name, because its row can be stored all the same.
+  name, because its row can be stored all the same. In your own code, a finished call inside
+  `track_agent_usage` then raises `UsageRecordUnconfirmedError`, a `TimeoutError`, unless
+  you pass `strict_record=False`.
 - **Update the base image on purpose** (#523). Rebuilding the application image no longer
   brings a newer Python base image or its operating system fixes. Merge the Dependabot
   pull requests that do, and in a fork check that Dependabot version updates are enabled.
 - **A wrong method on an API address answers 405 with the `admin` extra too** (#519).
   Change a client that relied on the 404 it got before.
-- **Run `uv sync`** (#506). It replaces mako 1.4.0, which was withdrawn from PyPI.
 - **State the target of `scripts/seed_demo_admin.py` if it now refuses**: set `ENV` and all
   six `DATABASE_*` connection settings in `_env/<env>.env`.
 
@@ -99,7 +106,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [all time limits](docs/operations/database-connections.md).
 - With `ENV=stg` or `ENV=prod`, database sessions are named after their process,
   `server_api`, `worker` or `mcp`, on PostgreSQL and MySQL (#519).
-- CI runs the tests on MySQL 8.4 too (#503).
+- CI runs the tests on MySQL 8.4 too (#503), and the tests that need the `pydantic-ai`,
+  `otel`, `sqs` and `rabbitmq` extras (#517).
 - With `ENV=stg` or `ENV=prod`, `DATABASE_ECHO=true` gives a warning at startup, because
   query values then reach the log (#522).
 - The application image is built from a pinned Python base image and a pinned uv 0.14.0.
@@ -1575,7 +1583,8 @@ Quality Gate review contract, `/plan-feature` Approach Options stage,
 - ADR documentation (001-013)
 - CONTRIBUTING guide and issue templates
 
-[Unreleased]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/Mr-DooSun/fastapi-agent-blueprint/compare/v0.11.1...v0.11.2

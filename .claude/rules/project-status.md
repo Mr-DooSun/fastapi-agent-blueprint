@@ -1,9 +1,9 @@
 # Project Status
 
-> Last synced: 2026-12-27 via v0.13.0 release
+> Last synced: 2026-12-28 via v0.14.0 release
 
 ## Current Version Context
-- Latest release: v0.13.0 (2026-12-27)
+- Latest release: v0.14.0 (2026-12-28)
 - Active domains: auth (customer JWT access/refresh token API, #4), user (reference domain — pure customer identity after #218; admin fields removed), admin_identity (admin/operator identity + separate JWT realm,
   #218/ADR 049), classification (prototype), docs (RAG consumer example, #80), research_assistant (reference multi-agent workflow, #455), ai_usage (usage ledger, #75)
 - Contributor examples: `examples/todo/` (minimal CRUD, mirrors `src/user/` layout), `examples/blog/` (Protocol-based cross-domain DIP, #237), `examples/webhook_receiver/` (background worker task, #240),
@@ -11,17 +11,20 @@
   `examples/chatbot_with_memory/` (multi-turn session memory replayed via PydanticAI `message_history`, `StubChatbotMemory` fallback, #255), `examples/chatbot_with_guardrails/` (shared runtime guardrails around a
   PydanticAI Agent — prompt-injection input block, #256), `examples/web_search_chatbot/` (real web search via PydanticAI `duckduckgo_search_tool()` + keyless `StubChatbot` fallback; new `pydantic-ai-duckduckgo` extra; DI
   selector keys off `settings.llm_model_name` alone, #259), `examples/streaming_chat/` (a stub answer in pieces over a WebSocket and over SSE, customer token, limits, AsyncAPI page at `/asyncapi`, #1/#233) — see [`examples/README.md`](../../examples/README.md)
-- Infrastructure: RDB (PostgreSQL/MySQL/SQLite), DynamoDB, Storage (S3/MinIO), S3 Vectors, InMemory Vectors (quickstart; selected by `VECTOR_STORE_TYPE`, boot-validated since #328 — its filter support is a strict subset
+- Infrastructure: RDB (PostgreSQL/MySQL/SQLite, all three in CI; TLS set by `DATABASE_SSL_MODE`, required by default in stg/prod), DynamoDB, Storage (S3/MinIO), S3 Vectors, InMemory Vectors (quickstart; selected by `VECTOR_STORE_TYPE`, boot-validated since #328 — its filter support is a strict subset
   of the S3 syntax and raises rather than ignoring the rest), Embedding (PydanticAI + StubEmbedder fallback), LLM (PydanticAI Agent + TestModel stub fallback via `build_stub_llm_model`), RagPipeline (+ StubAnswerAgent),
   Broker (SQS/RabbitMQ/InMemory), Structured logging (structlog + asgi-correlation-id), JWT auth (HS256 v1), Error Notification (Slack/Discord webhook alerts from the HTTP exception handlers and Taskiq worker task
   failures + NoopNotificationClient fallback, #17/#310; optional severity channel routing via `NOTIFICATION_WARNING_THRESHOLD`, #286), Prompt provider (always available as a `DbPromptProvider` Singleton — DB-backed store with code-persona fallback, not a Selector, #447/#451/ADR 066). Every other non-DB infra is optional via `providers.Selector` + lazy factories (ADR 042).
   `nicegui` in `admin` extra, `boto3`/`aioboto3` in `aws` extra (#104). Admin identity is a separate bounded context with its own credential store + JWT realm (distinct secret/issuer/audience); NiceGUI admin login +
-  page-level permissions backed by `admin_identity` (#218/ADR 049, supersedes the #154/#194 single-table model).
+  page-level permissions backed by `admin_identity` (#218/ADR 049, supersedes the #154/#194 single-table model). Tokens and admin sessions of both realms are bound to the account's current password, and admin
+  pages call `authorize_action` for every action (ADR 069).
+- Deployment: container image; optional AWS Lambda template for the API server only, not yet deployed to AWS (#6)
 - MCP server: optional separate process with read-only docs tools and `classify_text`, over HTTP or (dev only) stdio; `mcp` extra + `MCP_ENABLED=true` (#18/ADR 068)
 
-## Recent Major Changes (since v0.13.0)
+## Recent Major Changes (since v0.14.0)
 
 > History:
+> - [v0.13.0→v0.14.0 archive](../../docs/history/archive/project-status/project-status-v0.13.0-v0.14.0.md) (10 rows)
 > - [v0.12.0→v0.13.0 archive](../../docs/history/archive/project-status/project-status-v0.12.0-v0.13.0.md) (9 rows)
 > - [v0.11.2→v0.12.0 archive](../../docs/history/archive/project-status/project-status-v0.11.2-v0.12.0.md) (4 rows)
 > - [through v0.11.2 archive](../../docs/history/archive/project-status/project-status-since-v0.11.1.md) (6 rows).
