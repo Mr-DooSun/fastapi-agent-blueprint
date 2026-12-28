@@ -50,6 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A wrong method on an API address answers 405 with the `admin` extra too** (#519).
   Change a client that relied on the 404 it got before.
 - **Run `uv sync`** (#506). It replaces mako 1.4.0, which was withdrawn from PyPI.
+- **State the target of `scripts/seed_demo_admin.py` if it now refuses**: set `ENV` and all
+  six `DATABASE_*` connection settings in `_env/<env>.env`.
 
 ### Added
 
@@ -134,6 +136,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tools` package (#506).
 - Running the unit tests no longer writes login rows to the database that `DATABASE_*`
   points at, and unit tests can run before e2e tests (#518).
+- `scripts/seed_demo_admin.py` refuses to run when any source of its settings names staging
+  or production, when `ENV` is not set, when one source writes `ENV` or a database setting
+  in two letter cases, or when the `--env` file names an environment but leaves the
+  database to another source. `make demo` after `make quickstart` works as before.
 
 ## [0.13.0] - 2026-12-27
 

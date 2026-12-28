@@ -32,7 +32,7 @@ make demo-rag        # RAG end-to-end (seed 3 docs → list → query, #80)
 # admin-realm (#199/#218), and the ADMIN_BOOTSTRAP_* credential is setup-only.
 # It shells out to `scripts/seed_demo_admin.py` first, which creates a real
 # admin the way the NiceGUI setup wizard would, then POSTs /v1/admin/login.
-# That script refuses to run outside quickstart/local.
+# That script refuses stg/prod and any target that is not stated clearly.
 # Both scripts assert every response envelope and exit non-zero on the first
 # response that is not `success: true` — do not convert a `check` call back to
 # a bare `run "curl ... | pretty"`, which is what let them pass while broken.

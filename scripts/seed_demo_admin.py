@@ -29,9 +29,19 @@ and only when a developer runs it:
 
 Guards
 ------
-Refuses to run in `stg`/`prod`. The account it creates is a real, fully
-privileged admin whose credentials are committed in `scripts/demo.sh`, so it
-must never exist in an environment that matters.
+The account it creates is a real, fully privileged admin whose credentials are
+committed in `scripts/demo.sh`, so it must never exist in an environment that
+matters. The script therefore runs only when its target is stated clearly, and
+refuses when
+
+- `--env`, the process environment, `.env` or the final settings say `stg`/`prod`,
+  whatever the other sources say;
+- one source writes `ENV` or a database setting in two letter cases, because only one
+  of the two values would count;
+- `ENV` is stated nowhere, because the default would only be a guess;
+- `_env/<env>.env` states `ENV` but leaves out a database setting that the process
+  or `.env` supplies. The name would then describe one place and the database be in
+  another.
 
 Idempotent: a re-run resets the existing demo admin's credential instead of
 failing on the unique-username check, so `make demo` works on a warm
@@ -47,10 +57,13 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
+from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,6 +80,16 @@ from src._core.environment import STRICT_ENVS, normalize_env  # noqa: E402
 # because the registry is populated during NiceGUI admin bootstrap, which this
 # script deliberately does not run (it must work without the `admin` extra).
 _FIXED_PERMISSION_KEYS = ("accounts", "agents", "audit_log")
+
+# What decides which database the account lands in.
+_DATABASE_TARGET = (
+    "DATABASE_ENGINE",
+    "DATABASE_HOST",
+    "DATABASE_PORT",
+    "DATABASE_NAME",
+    "DATABASE_USER",
+    "DATABASE_PASSWORD",
+)
 
 DEFAULT_USERNAME = "demoadmin"
 DEFAULT_SECRET = "demoadmin123"  # noqa: S105 - demo credential, guarded above
@@ -152,6 +175,50 @@ async def _seed(username: str, secret: str, email: str, full_name: str) -> int:
         await container.core_container.database().dispose()  # pyright: ignore[reportAttributeAccessIssue]
 
 
+def _stated(source: Mapping[str, str | None]) -> dict[str, str]:
+    """The non-empty values. ``Settings`` reads names in any letter case."""
+    return {name.upper(): value for name, value in source.items() if value}
+
+
+def _unclear_target(
+    process: Mapping[str, str | None],
+    dotenv: Mapping[str, str | None],
+    env_file: Mapping[str, str | None],
+) -> str | None:
+    """Why the three sources do not name one safe target. No values: they can be
+    credentials."""
+    sources = {
+        "the process environment": process,
+        ".env": dotenv,
+        "the --env file": env_file,
+    }
+    for place, source in sources.items():
+        spellings = Counter(name.upper() for name in source)
+        for name in ("ENV", *_DATABASE_TARGET):
+            if spellings[name] > 1:
+                return f"{place} sets {name} in more than one letter case."
+
+    process, dotenv, env_file = map(_stated, sources.values())
+    for place, source in (("the process environment", process), (".env", dotenv)):
+        if normalize_env(source.get("ENV", "")) in STRICT_ENVS:
+            return f"ENV in {place} names a staging or production environment."
+    if not any("ENV" in source for source in (process, dotenv, env_file)):
+        return "ENV is not set anywhere, so the target is unknown."
+    if "ENV" in env_file:
+        for name in _DATABASE_TARGET:
+            if name not in env_file and (name in process or name in dotenv):
+                return (
+                    f"the --env file sets ENV but not {name}, which comes from "
+                    "somewhere else. Set both in the file."
+                )
+    return None
+
+
+def _refuse(reason: str) -> int:
+    print(f"Refusing to seed a demo admin: {reason}", file=sys.stderr)
+    return 2
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Seed a demo admin for make demo.")
     parser.add_argument("--env", default="quickstart")
@@ -162,25 +229,27 @@ def main() -> int:
     args = parser.parse_args()
 
     if normalize_env(args.env) in STRICT_ENVS:
-        print(
-            f"Refusing to seed a demo admin in '{args.env}': this creates a fully "
-            "privileged account whose credentials are committed in "
-            "scripts/demo.sh.",
-            file=sys.stderr,
+        return _refuse(
+            "--env names a staging or production environment, and this creates a "
+            "fully privileged account whose credentials are committed in "
+            "scripts/demo.sh."
         )
-        return 2
 
-    load_dotenv(dotenv_path=_REPO_ROOT / "_env" / f"{args.env}.env", override=True)
+    env_file = _REPO_ROOT / "_env" / f"{args.env}.env"
+    reason = _unclear_target(
+        process=os.environ,
+        dotenv=dotenv_values(".env"),  # where Settings looks for it
+        env_file=dotenv_values(env_file),
+    )
+    if reason:
+        return _refuse(reason)
+
+    load_dotenv(dotenv_path=env_file, override=True)
 
     from src._core.config import settings
 
     if settings.env in STRICT_ENVS:
-        print(
-            f"Refusing to seed a demo admin: _env/{args.env}.env resolves to "
-            f"ENV={settings.env}.",
-            file=sys.stderr,
-        )
-        return 2
+        return _refuse("the settings resolve to a staging or production environment.")
 
     asyncio.run(
         _seed(
