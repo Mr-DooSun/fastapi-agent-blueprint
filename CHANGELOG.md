@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The first-domain tutorial and the scaffolding reference gave the server bootstrap
   function a `database` argument that the application does not pass, so the server failed
   to start.
+- On MySQL, overlapping writes of the usage row of one call no longer log
+  `agent_usage_record_failed` when the database ends one of them as a deadlock. The
+  insert is tried again (#557).
 - Example READMEs: the chatbot examples now install the `pydantic-ai` extra that a real
   model needs, and the `url_shortener` cleanup snippet exits when it is done.
 

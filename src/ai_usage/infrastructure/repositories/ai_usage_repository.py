@@ -8,7 +8,7 @@ from typing import Any
 import structlog
 from pydantic import BaseModel
 from sqlalchemy import Select, func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from src._core.infrastructure.persistence.rdb.base_repository import BaseRepository
 from src._core.infrastructure.persistence.rdb.database import Database
@@ -24,6 +24,9 @@ from src.ai_usage.infrastructure.database.models.ai_usage_model import AiUsageMo
 from src.ai_usage.interface.server.schemas.ai_usage_schema import CreateAiUsageRequest
 
 _logger = structlog.stdlib.get_logger("src.ai_usage.infrastructure.repositories")
+
+_MYSQL_DEADLOCK = 1213
+_INSERT_ATTEMPTS = 3
 
 
 class AiUsageRepository(BaseRepository[AiUsageDTO]):
@@ -48,31 +51,47 @@ class AiUsageRepository(BaseRepository[AiUsageDTO]):
             return await self._insert_usage_once(entity)
 
     async def _insert_usage_once(self, entity: CreateAiUsageRequest) -> AiUsageDTO:
-        async with self.database.async_session_factory() as session:
-            data = AiUsageModel(**entity.model_dump(exclude_none=True))
-            session.add(data)
-            try:
-                await session.commit()
-                await session.refresh(data)
-            except IntegrityError:
-                await session.rollback()
-                existing = await self._select_existing_by_call_id(entity.call_id)
-                if existing is None:
-                    raise
-                differing_fields = _differing_usage_fields(entity, existing)
-                if differing_fields:
-                    _logger.warning(
-                        "ai_usage_idempotent_collision",
-                        call_id=entity.call_id,
-                        differing_fields=differing_fields,
-                    )
+        attempt = 1
+        while True:
+            async with self.database.async_session_factory() as session:
+                data = AiUsageModel(**entity.model_dump(exclude_none=True))
+                session.add(data)
+                try:
+                    await session.commit()
+                    await session.refresh(data)
+                except IntegrityError:
+                    await session.rollback()
+                    existing = await self._select_existing_by_call_id(entity.call_id)
+                    if existing is None:
+                        raise
+                    differing_fields = _differing_usage_fields(entity, existing)
+                    if differing_fields:
+                        _logger.warning(
+                            "ai_usage_idempotent_collision",
+                            call_id=entity.call_id,
+                            differing_fields=differing_fields,
+                        )
+                    else:
+                        _logger.info(
+                            "ai_usage_idempotent_replay",
+                            call_id=entity.call_id,
+                        )
+                    return existing
+                except OperationalError as error:
+                    if attempt == _INSERT_ATTEMPTS or not _is_mysql_deadlock(error):
+                        raise
                 else:
-                    _logger.info(
-                        "ai_usage_idempotent_replay",
-                        call_id=entity.call_id,
-                    )
-                return existing
-            return AiUsageDTO.model_validate(data, from_attributes=True)
+                    return AiUsageDTO.model_validate(data, from_attributes=True)
+            # MySQL has rolled the insert back. The row may be there now, may still
+            # be uncommitted, or may never come: a new insert covers all three
+            # (#557). The wait lets the other writers finish first.
+            _logger.warning(
+                "ai_usage_insert_deadlock_retry",
+                call_id=entity.call_id,
+                attempt=attempt,
+            )
+            await asyncio.sleep(0.01 * attempt)
+            attempt += 1
 
     async def _select_existing_by_call_id(self, call_id: str) -> AiUsageDTO | None:
         for attempt in range(3):
@@ -277,6 +296,11 @@ def _apply_filters(
     if end_at is not None:
         query = query.where(AiUsageModel.occurred_at <= end_at)
     return query
+
+
+def _is_mysql_deadlock(error: OperationalError) -> bool:
+    # The MySQL drivers raise ``(error number, message)``.
+    return error.orig is not None and error.orig.args[:1] == (_MYSQL_DEADLOCK,)
 
 
 def _differing_usage_fields(
