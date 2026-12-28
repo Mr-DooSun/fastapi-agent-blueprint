@@ -1,68 +1,59 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/logo-light.png">
-    <img alt="FastAPI Agent Blueprint" src="assets/logo-light.png" width="200">
-  </picture>
+  <img alt="FastAPI Agent Blueprint 로고" src="assets/logo.png" width="170">
 </p>
 
 <h1 align="center">FastAPI Agent Blueprint</h1>
 
 <p align="center">
+  <b>사람과 AI 코딩 에이전트가 함께 키워 가는 FastAPI 백엔드.</b><br>
+  API, 백그라운드 워커, 관리자 화면이 같은 비즈니스 로직을 씁니다.<br>
+  프로젝트 규칙은 저장소에 적혀 있고, 핵심 규칙은 CI가 검사합니다.
+</p>
+
+<p align="center">
   <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/actions/workflows/ci.yml"><img src="https://github.com/Mr-DooSun/fastapi-agent-blueprint/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.12.9+-blue.svg" alt="Python"></a>
-  <a href="https://fastapi.tiangolo.com"><img src="https://img.shields.io/badge/FastAPI-0.115+-green.svg" alt="FastAPI"></a>
-  <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License"></a>
-  <a href="https://github.com/astral-sh/ruff"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff"></a>
-  <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/stargazers"><img src="https://img.shields.io/github/stars/Mr-DooSun/fastapi-agent-blueprint?style=social" alt="GitHub Stars"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.12.9%20to%203.14-blue.svg" alt="Python 3.12.9 to 3.14"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License"></a>
+  <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint"><img src="https://img.shields.io/github/stars/Mr-DooSun/fastapi-agent-blueprint?style=social" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
-  <b>팀이 AI 코딩 에이전트와 함께 개발하는 FastAPI 백엔드 블루프린트.</b><br>
-  애플리케이션을 실행할 모듈형 백엔드와, 팀의 개발 과정을 안내하는 공통 협업 하네스를 제공합니다.
-</p>
-
-<p align="center">
-  <a href="#빠르게-실행하기">백엔드 실행하기</a>
-  · <a href="#ai-협업-하네스">하네스 살펴보기</a>
-  · <a href="#왜-이-블루프린트인가">나에게 적합한가?</a>
+  <a href="#빠르게-실행하기"><b>빠르게 실행하기</b></a>
+  · <a href="#비교">나에게 맞을까?</a>
+  · <a href="#기여하기">기여하기</a>
+  · <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/generate">템플릿으로 시작하기</a>
   · <a href="../README.md">English</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/generate">
-    <img src="https://img.shields.io/badge/-Use%20this%20template-2ea44f?style=for-the-badge" alt="Use this template">
-  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/admin-dashboard-dark.png">
+    <img alt="두 데모를 실행한 뒤의 관리자 대시보드. 데이터 개수, 날짜별 새 데이터, 인프라 상태가 보인다" src="assets/admin-dashboard-light.png" width="820">
+  </picture>
 </p>
 
-| 백엔드 기반 | AI 협업 하네스 |
-|---|---|
-| HTTP API·백그라운드 작업·관리자 화면이 도메인 로직을 공유합니다. AI와 외부 인프라는 선택적으로 연결하므로 로컬에서 시작해 필요한 서비스를 추가할 수 있습니다. | 저장소 규칙·작업별 스킬·훅·리뷰 절차가 Claude Code·Codex·Antigravity에서 이 백엔드를 변경하는 과정을 안내합니다. |
-| [로컬 실행](#빠르게-실행하기) · [아키텍처](#한눈에-보는-아키텍처) | [API 변경 사례](#ai-협업-하네스) · [공유 워크플로](ai/shared/target-operating-model.md) |
+<p align="center"><em>빠른 실행과 두 데모를 마친 뒤의 기본 관리자 화면. SQLite와 인메모리 서비스로 동작하며 API 키가 없습니다.</em></p>
 
-## 왜 이 블루프린트인가
+## 무엇이 들어 있나
 
-여러 비즈니스 도메인, API·워커·관리자 화면, 또는 AI 코딩 도구를 함께 쓰는
-팀의 공통 개발 절차가 필요할 때 적합합니다. 백엔드와 하네스는 함께 설계됐으며,
-하네스는 이 저장소의 계층 구조·계약·검증 명령을 참조합니다.
-
-도메인 구조, dependency-injector 컨테이너, 계획·리뷰 절차를 익힐 시간이 필요합니다.
-작은 단일 목적 API에는 이 구조가 과할 수 있고, 고객용 프런트엔드까지 포함된
-스타터를 원한다면 다른 출발점이 필요합니다. 하네스는 이 저장소에 맞춰져 있으며
-별도로 가져다 쓰는 범용 패키지는 아닙니다.
-
-AI 도구 없이도 [수동 도메인 작성 튜토리얼](tutorial/first-domain.md)로 개발할 수 있습니다.
-점진적 도입과 비용은 [도입 가이드](adoption.md)와 [선택 가이드](comparison.md)를 참고하세요.
+- **비즈니스 로직은 한곳에.** 도메인마다 폴더가 하나씩 있고, 그 안의 서비스를 HTTP API,
+  Taskiq 백그라운드 작업, NiceGUI 관리자 화면이 함께 씁니다.
+- **인프라 없이 로컬에서 시작.** 처음에는 SQLite, 인메모리 서비스, 가짜(stub) AI 모델로
+  실행됩니다. PostgreSQL, MySQL, S3, SQS, 실제 모델은 필요할 때 연결하세요.
+- **바로 이어 만들 수 있는 AI 기능.** 출처를 함께 보여 주는 재사용 가능한 RAG 파이프라인,
+  멀티 에이전트 예제, AI 호출 사용량 기록, 선택해서 켜는 MCP 서버가 있습니다.
+- **코딩 에이전트가 따를 수 있는 규칙.** Claude Code와 Codex용 공통 지침과 작업별 스킬 17개,
+  Antigravity 설정이 있습니다. AI 도구 없이도 개발할 수 있습니다.
 
 <a id="60초-만에-실행"></a>
 
 ## 빠르게 실행하기
 
-Python **>=3.12.9**, [uv](https://docs.astral.sh/uv/), Git, `make`가 필요합니다.
-데모는 PATH에 있는 `curl`과 `python3`도 사용합니다.
-Docker·PostgreSQL·클라우드 자격 증명·AI 코딩 도구는 필요하지 않습니다.
+Python **3.12.9~3.14**, [uv](https://docs.astral.sh/uv/), Git, `make`, `curl`이 필요합니다.
+데모를 실행하려면 PATH에 `python3`도 있어야 합니다.
+Docker, 클라우드 계정, API 키는 필요 없습니다.
 
-**터미널 1 — 백엔드 실행:**
+**터미널 1: 백엔드 실행**
 
 ```bash
 git clone https://github.com/Mr-DooSun/fastapi-agent-blueprint.git
@@ -70,107 +61,109 @@ cd fastapi-agent-blueprint
 make quickstart
 ```
 
-체험용 의존성을 설치하고 SQLite DB를 만든 뒤 8001 포트에서 서버를 계속 실행합니다.
-체험은 새 체크아웃에서 시작하세요. `quickstart`는 admin extra를 동기화하면서 기존에
-설치한 다른 extra를 제거할 수 있습니다. [개발 환경](reference.md#local-development-with-postgresql)으로
-전환할 때 `make setup`으로 개발 의존성과 커밋 훅을 설치합니다.
-
-**터미널 2 — 같은 저장소 디렉터리에서 실행:**
+**터미널 2: 같은 폴더에서 데모 실행**
 
 ```bash
-make demo       # JWT 인증, 관리자 realm 로그인, 사용자 CRUD, 갱신과 로그아웃
-make demo-rag   # 문서 업로드, 검색, 출처를 포함한 답변
+make demo       # 회원가입, 토큰, 사용자 생성·수정·삭제
+make demo-rag   # 문서를 올리고 질문해서 출처가 달린 답변 받기
 ```
 
-터미널 1의 서버는 계속 켜 둡니다. 두 데모는 API 응답을 검사하고 요청이 성공하지
-않으면 실패를 보고합니다. 기본 RAG 데모는 키워드 기반 stub 임베더와 템플릿형 stub
-답변 에이전트를 사용하므로 외부 모델을 호출하지 않고 파이프라인을 확인할 수 있습니다.
+이제 열어 보세요.
 
-- [API 문서](http://127.0.0.1:8001/docs) — API 탐색과 OpenAPI 명세 다운로드.
-- [관리자 UI](http://127.0.0.1:8001/admin) — 체험용 초기 로그인: `admin` / `admin`.
-- [Quickstart 상세](quickstart.md) · [전체 통합 시연](canonical-demo.md).
+- **API 문서:** <http://127.0.0.1:8001/docs>
+- **관리자 화면:** <http://127.0.0.1:8001/admin>. `make demo`를 실행한 뒤에는
+  `demoadmin` / `demoadmin123`으로 로그인합니다. 새 데이터베이스에서 `admin` / `admin`을
+  쓰면 첫 관리자를 만드는 화면이 열립니다.
 
-이 기본값은 로컬 체험용입니다. 실제 데이터를 다루거나 서비스를 외부에 공개하기
-전에는 개발·배포 가이드를 따라 설정해야 합니다.
+> [!NOTE]
+> 기본 Python이 3.15라면 `UV_PYTHON=3.14 make quickstart`로 실행하세요. 관리자 화면은
+> 아직 3.15에 설치되지 않습니다([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)).
 
-![백엔드 데모: 인증과 사용자 CRUD](assets/cast/demo.gif)
+이 계정과 설정은 로컬 체험용입니다. 체험은 새로 클론한 폴더에서 하세요. 기존 개발 환경에서
+`make quickstart`를 실행하면 선택 패키지가 제거될 수 있습니다.
+다음 단계: [빠른 실행 상세](quickstart.md) ·
+[전체 시연](canonical-demo.md) ·
+[개발 환경 설정](reference.md#local-development-with-postgresql).
+
+## 실행 화면
+
+<table>
+<tr>
+<td width="50%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/admin-agents-dark.png">
+    <img alt="에이전트 화면. research_assistant 워크플로가 classify, retrieve, summarise, answer 순서로 그려져 있고 샘플 실행 버튼이 있다" src="assets/admin-agents-light.png" width="100%">
+  </picture>
+</td>
+<td width="50%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/admin-docs-query-dark.png">
+    <img alt="문서 질의 화면. 질문과 문서 세 개로 만든 답변, 출처가 보인다" src="assets/admin-docs-query-light.png" width="100%">
+  </picture>
+</td>
+</tr>
+<tr>
+<td><b>에이전트.</b> 코드로 정의한 워크플로를 보고 샘플을 실행합니다. 그림을 보려면 <code>pydantic-ai</code> extra가 필요합니다.</td>
+<td><b>문서 질의응답.</b> 기본 stub은 모델을 호출하지 않고 검색과 출처 표시를 보여 줍니다.</td>
+</tr>
+</table>
+
+<details>
+<summary>터미널에서 API 데모 보기 (GIF, 0.9 MB)</summary>
+
+![터미널 녹화: 회원가입, 관리자 로그인, 사용자 생성과 목록 조회](assets/cast/demo.gif)
+
+</details>
 
 ## 백엔드 기반
 
-| 기능 | 제공하는 것 |
+| 영역 | 들어 있는 것 |
 |---|---|
-| 도메인 구조 | Router → Service → Repository와 조합 로직을 위한 선택적 UseCase. 도메인 자동 등록과 재사용 가능한 CRUD 기반 클래스. |
-| API·워커·관리자 | 도메인 서비스를 사용하는 FastAPI 엔드포인트, Taskiq 작업, NiceGUI 관리자 페이지. |
-| 선택적 인프라 | 어댑터와 설정으로 연결하는 SQL DB·DynamoDB·객체 저장소·벡터 저장소·AI 공급자. SQLite + InMemory로 시작 가능. |
-| 운영 | JWT/RBAC, 구조화 로그, 선택적 OpenTelemetry, AI 사용량 기록, 오류 알림. |
+| 구조 | Router → Service → Repository, 도메인 자동 등록, 재사용하는 CRUD 기반 클래스 |
+| 데이터 | PostgreSQL, MySQL, SQLite. 선택: DynamoDB, S3/MinIO, S3 Vectors |
+| 백그라운드 작업 | Taskiq와 SQS, RabbitMQ 또는 인메모리 브로커 |
+| 보안 | JWT 로그인, 고객용과 관리자용 토큰 분리, 관리자 화면 권한과 감사 로그 |
+| 운영 | 구조화 로그, 선택적 OpenTelemetry, Slack/Discord 오류 알림, AI 사용량 기록 |
 
-### 실제 사례: 문서 질의응답
-
-`docs` 도메인은 문서 업로드·청킹·임베딩·검색·출처가 있는 답변을 연결합니다.
-공유 RAG 파이프라인은 다른 도메인에서도 재사용할 수 있습니다
-([ADR 040](history/040-rag-as-reusable-pattern.md)).
-
-실제 모델을 호출하려면 `pydantic-ai` extra를 설치하고,
-`EMBEDDING_PROVIDER` + `EMBEDDING_MODEL`, `LLM_PROVIDER` + `LLM_MODEL`,
-선택한 공급자의 자격 증명을 설정합니다.
-선택적 extra와 설정은 [설정 레퍼런스](reference.md), 전체 흐름은
-[RAG 시연](canonical-demo.md)을 참고하세요.
-
+<a id="실제-사례-문서-질의응답"></a>
 <a id="인터페이스"></a>
 
-HTTP·워커·관리자·MCP 인터페이스가 구현돼 있습니다.
-[MCP 서버](operations/mcp-server.md)는 AI 클라이언트가 문서를 읽고 텍스트를
-분류하게 해 주는 별도 프로세스이며, 기본으로 꺼져 있습니다.
+실제 모델을 호출하려면 `pydantic-ai` extra를 설치하고 공급자, 모델, 자격 증명을 설정하세요.
+방법은 [설정 레퍼런스](reference.md)에 있습니다. [MCP 서버](operations/mcp-server.md)는
+별도 프로세스이며 기본으로 꺼져 있습니다.
 
 <a id="ai-네이티브-개발"></a>
 
 ## AI 협업 하네스
 
-하네스는 기여자가 같은 백엔드 규칙에 따라 작업하도록 돕습니다.
+하네스는 코딩 에이전트에게 이 프로젝트의 작업 방식을 알려 주는 파일 모음입니다.
+"order 도메인에 필터링되는 목록 API를 추가해 줘"라는 요청은 이렇게 진행됩니다.
 
-| 기능 | 제공하는 것 |
-|---|---|
-| 공통 규칙 | `AGENTS.md`와 공유 레퍼런스에 정의된 아키텍처·계약·보안 제약·개발 절차. |
-| 작업별 스킬 | 도메인·API·워커·관리자 페이지·마이그레이션·테스트·리뷰·문서 동기화 가이드. |
-| 작업 단계 구분 | 계획과 실행을 분리하고, 범위 변경·검증 누락·완료 확인을 명시적으로 다루는 절차. |
-| 검사와 리뷰 | 확정적으로 판별 가능한 규칙을 검사하는 커밋/CI 검사와, 동작·아키텍처 적합성·문서 불일치를 살피는 리뷰. |
+1. **계획.** `/plan-feature`가 API 계약과 바뀔 계층을 정리합니다. 계획은 사람이 검토합니다.
+2. **실행.** 사람이 `/execute-plan`을 시작합니다. `add-api` 스킬과 저장소에 이미 있는
+   패턴을 따릅니다.
+3. **검증.** 에이전트가 테스트를 추가하고 계획에 적힌 검사를 실행합니다. 계획에 없는 것이
+   필요하면 멈추고 알려야 합니다.
+4. **리뷰.** 사람이 변경 내용을 검토합니다. `/sync-guidelines`가 관련 문서를 맞춥니다.
 
-### 실제 작업 흐름: 기존 도메인에 API 추가
+Codex에서는 같은 스킬을 `$plan-feature`처럼 `$`로 시작합니다. 궁금한 점이 있을 때 `/trace`는
+실행 경로를 따라가고, `/why`는 어떤 결정의 이유를 찾아 줍니다.
 
-“order 도메인에 필터링 가능한 목록 API를 추가한다”는 요청을 예로 들면 다음과 같습니다.
-
-| 단계 | 기여자와 에이전트가 하는 일 |
-|---|---|
-| 문제 정의와 계획 | `/plan-feature`(Claude) 또는 `$plan-feature`(Codex)로 계약과 영향받는 계층을 구체화하고 실행 계획을 검토합니다. |
-| 실행 시작 | 기여자가 계획을 지정해 `/execute-plan` 또는 `$execute-plan`을 명시적으로 호출합니다. 실행기는 API 구현을 `add-api` 스킬로 연결합니다. |
-| 구현과 검증 | 기존 계층 패턴을 활용하고 관련 테스트를 추가한 뒤 계획의 검증 명령을 실행합니다. 계획에 없던 기능이 필요하면 작업 범위를 넓히기 전에 알립니다. |
-| 리뷰와 동기화 | 변경을 리뷰하고, 필요한 경우 `sync-guidelines`로 관련 문서를 맞춥니다. 검증 결과와 미해결 사항을 기록한 뒤 PR 완료를 판단합니다. |
-
-이 표는 작업 흐름 예시이며 모든 단계를 자동 실행하는 명령이 아닙니다.
-사람의 판단은 과정에 계속 포함됩니다.
-
-**무엇을 강제하나요?** 설정된 pre-commit/CI 검사는 금지된 import, 깨진 문서 링크,
-공유 파일의 언어 정책 위반 등을 발견하면 차단합니다. 작업 절차 안내는 권고인 경우가
-많습니다. 예를 들어 계획→실행 게이트는 Claude에서 조건에 맞는 소스 편집을 차단하지만,
-Codex에서는 Stop 시점에 안내합니다. 도구별 어댑터는 정책을 공유하지만 강제 수준은
-동일하지 않습니다. 현재 적용 범위와 예외는 [운영 모델](ai/shared/target-operating-model.md)을 참고하세요.
+**무엇을 강제하나요?** 커밋 훅과 CI는 도메인 계층이 인프라를 import하거나 문서 링크가 깨지는
+것처럼 정해진 위반을 막습니다. 작업 절차는 안내에 그치는 것이 많고, 도구마다 지원 범위도
+다릅니다. 결정은 사람이 합니다. 어디에 무엇이 적용되는지는
+[운영 모델](ai/shared/target-operating-model.md)에 있습니다.
 
 <a id="10분-안에-첫-도메인-만들기"></a>
 
-도메인 스캐폴딩도 지원하는 작업 중 하나입니다.
-
-![new-domain 스킬을 통한 도메인 스캐폴딩](assets/cast/new-domain.gif)
-
 [Claude Code·Codex 설정](ai-development.md) ·
-[Antigravity 하네스](../.antigravity/rules/project-harness.md) ·
+[Antigravity](../.antigravity/rules/project-harness.md) ·
 [공통 규칙](../AGENTS.md) ·
-[수동 개발 경로](tutorial/first-domain.md)
+[도메인 직접 만들기](tutorial/first-domain.md)
 
 ## 한눈에 보는 아키텍처
 
-도메인은 Interface·Domain·Infrastructure와 선택적 Application으로 나뉩니다.
-일반 CRUD의 실행 흐름은 Router → Service → Repository입니다.
-아래 화살표는 요청 처리 순서가 아닌 코드의 의존 방향을 나타냅니다.
+화살표는 요청 순서가 아니라 어떤 코드가 어떤 코드를 import하는지 나타냅니다.
 
 ```mermaid
 flowchart LR
@@ -197,48 +190,73 @@ flowchart LR
 <a id="데이터-흐름--write-post--put--delete"></a>
 <a id="저장소-변종"></a>
 
-필드가 같으면 Request 스키마를 Service에 직접 전달합니다. Model과 DTO의 변환은
-Repository가 담당합니다. 상세 읽기·쓰기 흐름과 저장소별 구조는
-[아키텍처 가이드](ai/shared/architecture-diagrams.md)
+읽기와 쓰기 흐름은 [아키텍처 가이드](ai/shared/architecture-diagrams.md)
 ([SVG 버전](assets/architecture/))에 있습니다.
 
+<a id="왜-이-블루프린트인가"></a>
 <a id="비교"></a>
+
+## 나에게 맞을까?
+
+비즈니스 도메인이 여러 개이고, API와 함께 워커나 관리자 화면이 필요하며, AI로 코드를 바꿀 때
+팀이 같은 규칙을 쓰고 싶다면 잘 맞습니다. 대신 폴더 구조, 의존성 주입 컨테이너, 계획·리뷰
+절차를 익혀야 합니다.
+
+다른 출발점이 더 나을 수도 있습니다.
+
+| 원하는 것 | 살펴볼 것 |
+|---|---|
+| React 프런트엔드와 배포 설정까지 포함 | [Full Stack FastAPI Template](https://github.com/fastapi/full-stack-fastapi-template) |
+| ORM, DB, API 방식을 골라 생성 | [s3rius/FastAPI-template](https://github.com/s3rius/FastAPI-template) |
+| OAuth, 요청 제한, 캐시와 떼어 낼 수 있는 기능 | [Fastro (benavlabs)](https://github.com/benavlabs/FastAPI-boilerplate) |
+| Next.js 프런트엔드가 있는 AI 채팅 제품 | [Full-Stack AI Agent Template](https://github.com/vstorm-co/full-stack-ai-agent-template) |
+| 목적이 하나인 작은 API | [기본 FastAPI](https://fastapi.tiangolo.com/tutorial/) |
+
+이 중에는 코딩 에이전트용 지침을 함께 제공하는 것도 있습니다. 자세한 내용:
+[선택 가이드](comparison.md) · [도입 가이드](adoption.md).
 
 ## 더 읽을거리
 
-| 백엔드 개발 | AI 협업 |
+| 만들기 | 이해하기 |
 |---|---|
-| [Quickstart](quickstart.md) · [통합 시연](canonical-demo.md) | [도구 설정](ai-development.md) · [Antigravity](../.antigravity/rules/project-harness.md) |
-| [첫 도메인 튜토리얼](tutorial/first-domain.md) · [예제](../examples/) | [공통 규칙](../AGENTS.md) · [워크플로와 예외](ai/shared/target-operating-model.md) |
-| [도입 방법](adoption.md) · [선택 기준](comparison.md) | [설계 결정](history/README.md) |
-| [설정](reference.md) · [호환성](compatibility.md) · [프런트엔드 협업](frontend-handoff.md) | [기여·리뷰 절차](../CONTRIBUTING.md) |
+| [첫 도메인 튜토리얼](tutorial/first-domain.md) | [설계 결정(ADR)](history/README.md) |
+| [예제 앱](../examples/) | [작업 절차와 예외](ai/shared/target-operating-model.md) |
+| [설정](reference.md) | [호환성](compatibility.md) |
+| [WebSocket·SSE 가이드](tutorial/websocket.md) | [프런트엔드 협업](frontend-handoff.md) |
 
 ## 로드맵
 
-- [pgvector 백엔드](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/11).
+- pgvector를 이용한 PostgreSQL 벡터 검색(시작 전).
 
-[전체 로드맵](reference.md#roadmap)과
-[이슈 목록](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues)을 참고하세요.
+[전체 로드맵](reference.md#roadmap)과 [열린 이슈](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues)를 참고하세요.
 
-## Contributing
+<a id="contributing"></a>
 
-개발 환경과 PR 절차는 [CONTRIBUTING.md](../CONTRIBUTING.md)를 참고하세요.
-[예제](../examples/)와
-[good first issue](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues?q=is%3Aopen+label%3A%22good+first+issue%22)에서
-첫 기여를 시작할 수 있습니다.
+## 기여하기
 
-## License
+AI 도구를 쓰든 안 쓰든 기여를 환영합니다. 이렇게 시작해 보세요.
 
-[MIT](../LICENSE) — 상업적 사용·수정·배포가 가능합니다.
+- **예제 앱 추가.** [예제](../examples/)는 작고 본 코드와 분리되어 있으며, 여러 개가 기여자의
+  작품입니다.
+- **이슈 고르기.** 처음 하기 좋은 작업에는
+  [`good first issue`](https://github.com/Mr-DooSun/fastapi-agent-blueprint/labels/good%20first%20issue) 라벨이 붙습니다. 열린 것이 없으면
+  [열린 이슈](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues) 중 하나를 골라 댓글을 남겨 주세요.
+- **헷갈렸던 문서 고치기.** 질문은 [Discussions](https://github.com/Mr-DooSun/fastapi-agent-blueprint/discussions)에 남겨 주세요.
 
----
+개발 환경 준비부터 머지까지의 과정은
+[첫 PR 안내](../CONTRIBUTING.md#your-first-pull-request)에 있습니다(영어).
 
-<p align="center">
-<a href="https://star-history.com/#Mr-DooSun/fastapi-agent-blueprint&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Mr-DooSun/fastapi-agent-blueprint&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Mr-DooSun/fastapi-agent-blueprint&type=Date" />
-    <img alt="Star History" src="https://api.star-history.com/svg?repos=Mr-DooSun/fastapi-agent-blueprint&type=Date" width="600" />
-  </picture>
-</a>
-</p>
+기여해 주신 [@aiedwardyi](https://github.com/aiedwardyi),
+[@Naman9245](https://github.com/Naman9245),
+[@Aydeing](https://github.com/Aydeing),
+[@Ayushhh26](https://github.com/Ayushhh26),
+[@vraj2131](https://github.com/vraj2131),
+[@ZachDreamZ](https://github.com/ZachDreamZ),
+[@naveenb-ai](https://github.com/naveenb-ai),
+[@Diyaaa-12](https://github.com/Diyaaa-12),
+[@siddhanttiwari19](https://github.com/siddhanttiwari19) 님께
+감사드립니다. 전체 명단은 [기여자 페이지](https://github.com/Mr-DooSun/fastapi-agent-blueprint/graphs/contributors)에 있습니다.
+
+## 라이선스
+
+[MIT](../LICENSE)

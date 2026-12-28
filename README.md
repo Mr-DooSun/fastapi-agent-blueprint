@@ -1,70 +1,58 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo-light.png">
-    <img alt="FastAPI Agent Blueprint" src="docs/assets/logo-light.png" width="200">
-  </picture>
+  <img alt="FastAPI Agent Blueprint logo" src="docs/assets/logo.png" width="170">
 </p>
 
 <h1 align="center">FastAPI Agent Blueprint</h1>
 
 <p align="center">
+  <b>A FastAPI backend that people and AI coding agents can build on together.</b><br>
+  API, background worker and admin UI around the same business logic,<br>
+  with the project's rules written in the repo and key ones checked in CI.
+</p>
+
+<p align="center">
   <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/actions/workflows/ci.yml"><img src="https://github.com/Mr-DooSun/fastapi-agent-blueprint/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.12.9+-blue.svg" alt="Python"></a>
-  <a href="https://fastapi.tiangolo.com"><img src="https://img.shields.io/badge/FastAPI-0.115+-green.svg" alt="FastAPI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License"></a>
-  <a href="https://github.com/astral-sh/ruff"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff"></a>
-  <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/stargazers"><img src="https://img.shields.io/github/stars/Mr-DooSun/fastapi-agent-blueprint?style=social" alt="GitHub Stars"></a>
+  <a href="https://www.python.org/downloads/"><img src="https://img.shields.io/badge/Python-3.12.9%20to%203.14-blue.svg" alt="Python 3.12.9 to 3.14"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="MIT License"></a>
+  <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint"><img src="https://img.shields.io/github/stars/Mr-DooSun/fastapi-agent-blueprint?style=social" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
-  <b>A FastAPI backend blueprint for teams building with AI coding agents.</b><br>
-  A modular backend to run your application. A shared collaboration harness to guide how your team develops it.
-</p>
-
-<p align="center">
-  <a href="#quickstart">Run the backend</a>
-  · <a href="#ai-collaboration-harness">Explore the harness</a>
-  · <a href="#why-this-blueprint">Is it a fit?</a>
+  <a href="#quickstart"><b>Quickstart</b></a>
+  · <a href="#how-it-compares">Is it a fit?</a>
+  · <a href="#contributing">Contribute</a>
+  · <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/generate">Use this template</a>
   · <a href="docs/README.ko.md">한국어</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mr-DooSun/fastapi-agent-blueprint/generate">
-    <img src="https://img.shields.io/badge/-Use%20this%20template-2ea44f?style=for-the-badge" alt="Use this template">
-  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/admin-dashboard-dark.png">
+    <img alt="Admin dashboard after both demos: record counts, new records per day, and the state of each infrastructure service" src="docs/assets/admin-dashboard-light.png" width="820">
+  </picture>
 </p>
 
-| Backend foundation | AI collaboration harness |
-|---|---|
-| Domain logic shared by HTTP APIs, background tasks, and an admin UI. Optional AI and infrastructure adapters let you start locally and add services as needed. | Repository rules, task-specific skills, hooks, and review procedures guide changes to that backend across Claude Code, Codex, and Antigravity. |
-| [Run it locally](#quickstart) · [See the architecture](#architecture-at-a-glance) | [Follow an API change](#ai-collaboration-harness) · [Read the shared workflow](docs/ai/shared/target-operating-model.md) |
+<p align="center"><em>The built-in admin UI after the quickstart and both demos: SQLite, in-memory services, no API keys.</em></p>
 
-## Why this blueprint
+## What you get
 
-Use it when you need multiple business domains, API + worker + admin surfaces,
-or a shared development workflow for teammates using AI coding tools. The
-backend and harness are designed together: the harness references this repo's
-layering, contracts, and verification commands.
-
-Budget time to learn the domain layout, dependency-injector containers, and
-plan/review workflow. A small single-purpose API may not need that structure;
-a project needing a bundled customer frontend needs a different starting point.
-The harness is repository-specific, not a standalone drop-in package.
-
-You can develop without AI tools using the [manual domain tutorial](docs/tutorial/first-domain.md).
-For incremental adoption and trade-offs, see the [adoption guide](docs/adoption.md)
-and [selection guide](docs/comparison.md).
+- **One place for business logic.** Each domain has its own folder. Its services
+  serve the HTTP API, Taskiq background tasks and NiceGUI admin pages.
+- **A local start without infrastructure.** SQLite, in-memory services and stub AI
+  models run first. Add PostgreSQL, MySQL, S3, SQS or a real model when you need it.
+- **AI features to build on.** A reusable RAG pipeline with citations, a multi-agent
+  example, a usage log for AI calls, and an optional MCP server.
+- **Rules your coding agent can follow.** Shared instructions and 17 task skills for
+  Claude Code and Codex, plus an Antigravity setup. You can also work without AI tools.
 
 <a id="try-it-in-60-seconds"></a>
 
 ## Quickstart
 
-Prerequisites: Python **>=3.12.9**, [uv](https://docs.astral.sh/uv/), Git, and
-`make`. The demos also use `curl` and `python3` on your PATH.
-No Docker, PostgreSQL, cloud credentials, or AI coding tool required.
+You need Python **3.12.9 to 3.14**, [uv](https://docs.astral.sh/uv/), Git, `make`
+and `curl`. The demos also need `python3` on your PATH. You do not need Docker, a cloud account or an API key.
 
-**Terminal 1 — start the backend:**
+**Terminal 1: start the backend**
 
 ```bash
 git clone https://github.com/Mr-DooSun/fastapi-agent-blueprint.git
@@ -72,113 +60,109 @@ cd fastapi-agent-blueprint
 make quickstart
 ```
 
-This installs the quickstart dependencies, creates a SQLite database, and keeps
-the server running on port 8001. Use a fresh checkout for evaluation:
-`quickstart` syncs the admin extra and can remove other installed extras.
-For development dependencies and commit hooks, use `make setup` when moving to
-the [development setup](docs/reference.md#local-development-with-postgresql).
-
-**Terminal 2 — from the same repository directory:**
+**Terminal 2: from the same folder, run the demos**
 
 ```bash
-make demo       # JWT auth, admin-realm login, user CRUD, refresh and logout
-make demo-rag   # document upload, retrieval and an answer with citations
+make demo       # sign-up, tokens, and user create/update/delete
+make demo-rag   # upload documents, ask a question, get an answer with citations
 ```
 
-Keep terminal 1 running. Both demos check their API responses and report failure
-if a request does not succeed. The default RAG demo uses a keyword-based stub
-embedder and a templated stub answer agent; it demonstrates the pipeline without
-calling an external model.
+Then open:
 
-- [API docs](http://127.0.0.1:8001/docs) — browse the API or download its OpenAPI spec.
-- [Admin UI](http://127.0.0.1:8001/admin) — evaluation bootstrap login: `admin` / `admin`.
-- [Quickstart details](docs/quickstart.md) · [Full integration walkthrough](docs/canonical-demo.md).
+- **API docs:** <http://127.0.0.1:8001/docs>
+- **Admin UI:** <http://127.0.0.1:8001/admin>. After `make demo`, sign in as
+  `demoadmin` / `demoadmin123`. On a fresh database, `admin` / `admin` opens the
+  first-admin setup instead.
 
-These defaults are for local evaluation. Follow the development and deployment
-guides before using real data or exposing the service.
+> [!NOTE]
+> If your default Python is 3.15, run `UV_PYTHON=3.14 make quickstart`. The admin UI
+> does not install on 3.15 yet ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)).
+
+These logins and settings are for local evaluation only. Use a fresh clone:
+`make quickstart` can remove optional packages from an existing development setup.
+Next steps: [quickstart details](docs/quickstart.md) ·
+[full walkthrough](docs/canonical-demo.md) ·
+[development setup](docs/reference.md#local-development-with-postgresql).
 
 <a id="platform-in-action"></a>
 
+## See it running
+
+<table>
+<tr>
+<td width="50%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/admin-agents-dark.png">
+    <img alt="Agents page: the research_assistant workflow drawn as classify, retrieve, summarise, answer, with a Run sample button" src="docs/assets/admin-agents-light.png" width="100%">
+  </picture>
+</td>
+<td width="50%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/admin-docs-query-dark.png">
+    <img alt="Docs query page: a question, an answer built from three documents, and its citations" src="docs/assets/admin-docs-query-light.png" width="100%">
+  </picture>
+</td>
+</tr>
+<tr>
+<td><b>Agents.</b> Workflows defined in code, with sample runs. The diagram needs the <code>pydantic-ai</code> extra.</td>
+<td><b>Document Q&amp;A.</b> The default stub shows retrieval and citations without calling a model.</td>
+</tr>
+</table>
+
+<details>
+<summary>Watch the API demo in a terminal (GIF, 0.9 MB)</summary>
+
 <!-- Regenerate with `make demo-gif` whenever scripts/demo.sh changes. -->
-![Backend demo: authentication and user CRUD](docs/assets/cast/demo.gif)
+![Terminal recording: sign-up, admin login, and creating and listing users](docs/assets/cast/demo.gif)
+
+</details>
 
 ## Backend foundation
 
-| Capability | What it provides |
+| Area | Included |
 |---|---|
-| Domain structure | Router → Service → Repository, with an optional UseCase for orchestration; automatic domain registration and reusable CRUD base classes. |
-| API, worker, admin | FastAPI endpoints, Taskiq background tasks, and NiceGUI admin pages consuming domain services. |
-| Optional infrastructure | SQL databases, DynamoDB, object storage, vector storage, and AI providers behind adapters and configuration. Start with SQLite + InMemory. |
-| Operations | JWT/RBAC, structured logging, opt-in OpenTelemetry, AI usage accounting, and error notifications. |
+| Structure | Router → Service → Repository, automatic domain registration, reusable CRUD base classes |
+| Data | PostgreSQL, MySQL and SQLite; optional DynamoDB, S3/MinIO and S3 Vectors |
+| Background work | Taskiq with SQS, RabbitMQ or an in-memory broker |
+| Security | JWT sign-in, with separate customer and admin tokens; admin page permissions and an audit log |
+| Operations | Structured logs, optional OpenTelemetry, Slack/Discord error alerts, AI usage records |
 
 <a id="ai-use-case-document-qa-srcdocs"></a>
-
-### Worked example: document QA
-
-The `docs` domain composes document upload, chunking, embedding, retrieval, and
-answers with citations. Its shared RAG pipeline can be reused by other domains
-([ADR 040](docs/history/040-rag-as-reusable-pattern.md)).
-
-For real model calls, install the `pydantic-ai` extra, configure
-`EMBEDDING_PROVIDER` + `EMBEDDING_MODEL` and `LLM_PROVIDER` + `LLM_MODEL`, and
-supply the selected providers' credentials. See the
-[configuration reference](docs/reference.md) for optional extras and settings;
-the [RAG walkthrough](docs/canonical-demo.md) shows the flow.
-
 <a id="interfaces"></a>
 
-HTTP, worker, admin, and MCP interfaces are implemented. The
-[MCP server](docs/operations/mcp-server.md) is an optional process, off by default,
-that lets AI clients read documents and classify text.
+To call a real model, install the `pydantic-ai` extra and set a provider, a model and
+its credentials: see the [configuration reference](docs/reference.md). The
+[MCP server](docs/operations/mcp-server.md) is a separate process and is off by default.
 
 ## AI collaboration harness
 
-The harness helps contributors work within the same backend conventions:
+The harness is the set of files that tells a coding agent how this project works.
+For "add a filtered list endpoint to the order domain", it goes like this:
 
-| Capability | What it provides |
-|---|---|
-| Shared rules | `AGENTS.md` and shared references define architecture, contracts, security constraints, and the development workflow. |
-| Task-specific skills | Guides for domains, APIs, worker tasks, admin pages, migrations, testing, review, and documentation sync; on-demand `/trace` and `/why` provide cited execution paths and decision provenance. |
-| Workflow boundaries | Planning and execution are separate steps. Scope changes, missing verification, and completion checks have explicit handling. |
-| Checks and review | Commit/CI checks inspect deterministic rules; reviews assess behavior, architectural fit, and documentation drift. |
+1. **Plan.** `/plan-feature` clarifies the API contract and which layers change.
+   You review the plan.
+2. **Execute.** You start `/execute-plan`. It uses the `add-api` skill and the
+   patterns already in the repo.
+3. **Verify.** The agent adds tests and runs the plan's checks. If it needs something
+   outside the plan, it should stop and tell you.
+4. **Review.** You review the diff. `/sync-guidelines` updates affected docs.
 
-### Worked example: add an API to an existing domain
+In Codex, the same skills start with `$`, such as `$plan-feature`. For questions,
+`/trace` follows an execution path and `/why` finds the reason for a decision.
 
-For a request such as “add a filtered list endpoint to the order domain,” the
-workflow is:
-
-| Step | Contributor and agent actions |
-|---|---|
-| Frame and plan | Clarify the contract and affected layers with `/plan-feature` (Claude) or `$plan-feature` (Codex). Review the resulting execution packet. |
-| Start execution | The contributor explicitly invokes `/execute-plan` or `$execute-plan` with that packet. The executor routes API implementation through the `add-api` skill. |
-| Implement and verify | Reuse the existing layer patterns, add relevant tests, and run the packet's verification commands. Surface unplanned capability gaps before expanding the work. |
-| Review and sync | Review the diff; reconcile affected documentation with `sync-guidelines` when needed. Record verification and any unresolved items before PR completion. |
-
-This is an illustrative workflow, not a command that runs every step
-automatically. Human decisions remain part of the process.
-
-**What is enforced?** Configured pre-commit/CI checks block detected violations
-such as prohibited imports, broken documentation links, or shared-file language
-policy failures. Workflow reminders are advisory in many cases. For example,
-the plan-to-execution gate blocks matching source edits in Claude, while Codex
-receives a Stop-time advisory. Tool adapters share policy but do not provide
-identical enforcement. See the [operating model](docs/ai/shared/target-operating-model.md)
-for current coverage and exceptions.
-
-Domain scaffolding is another supported task:
-
-![Domain scaffolding through the new-domain skill](docs/assets/cast/new-domain.gif)
+**What is enforced?** Commit hooks and CI block specific violations, such as a domain
+layer importing infrastructure or a broken documentation link. Many workflow steps are
+reminders only, and support differs by tool. People still make the decisions. The
+[operating model](docs/ai/shared/target-operating-model.md) lists what applies where.
 
 [Set up Claude Code or Codex](docs/ai-development.md) ·
-[Antigravity harness](.antigravity/rules/project-harness.md) ·
+[Antigravity](.antigravity/rules/project-harness.md) ·
 [Shared rules](AGENTS.md) ·
-[Manual development path](docs/tutorial/first-domain.md)
+[Build a domain by hand](docs/tutorial/first-domain.md)
 
 ## Architecture at a glance
 
-Every domain separates Interface, Domain, Infrastructure, and optional
-Application code. Runtime CRUD follows Router → Service → Repository;
-dependency arrows below describe imports, not request execution order.
+Arrows show which code imports which, not the order of a request.
 
 ```mermaid
 flowchart LR
@@ -205,48 +189,73 @@ flowchart LR
 <a id="data-flow--write-post--put--delete"></a>
 <a id="storage-variants"></a>
 
-Request schemas can pass directly to services when fields match. Model-to-DTO
-conversion belongs in repositories. Detailed write/read flows and storage
-variants are in the [architecture guide](docs/ai/shared/architecture-diagrams.md)
+Read and write flows are in the [architecture guide](docs/ai/shared/architecture-diagrams.md)
 ([SVG versions](docs/assets/architecture/)).
 
+<a id="why-this-blueprint"></a>
 <a id="how-it-compares"></a>
+
+## Is it a fit?
+
+It suits a backend with several business domains, an API plus a worker or admin UI, and
+a team that wants shared rules for AI-assisted changes. The cost is learning the
+folder layout, the dependency-injection containers and the plan/review workflow.
+
+Another starting point may suit you better:
+
+| If you want | Look at |
+|---|---|
+| A React frontend and deployment setup included | [Full Stack FastAPI Template](https://github.com/fastapi/full-stack-fastapi-template) |
+| To pick the ORM, database and API style in a generator | [s3rius/FastAPI-template](https://github.com/s3rius/FastAPI-template) |
+| OAuth, rate limiting, caching and removable features | [Fastro (benavlabs)](https://github.com/benavlabs/FastAPI-boilerplate) |
+| An AI chat product with a Next.js frontend | [Full-Stack AI Agent Template](https://github.com/vstorm-co/full-stack-ai-agent-template) |
+| A small, single-purpose API | [Plain FastAPI](https://fastapi.tiangolo.com/tutorial/) |
+
+Some of these also ship instructions for coding agents. More detail:
+[selection guide](docs/comparison.md) · [adoption guide](docs/adoption.md).
 
 ## Learn more
 
-| Backend development | AI collaboration |
+| Build | Understand |
 |---|---|
-| [Quickstart](docs/quickstart.md) · [Integration walkthrough](docs/canonical-demo.md) | [Tool setup](docs/ai-development.md) · [Antigravity](.antigravity/rules/project-harness.md) |
-| [First domain tutorial](docs/tutorial/first-domain.md) · [Examples](examples/) | [Shared rules](AGENTS.md) · [Workflow and exceptions](docs/ai/shared/target-operating-model.md) |
-| [Adoption paths](docs/adoption.md) · [Selection trade-offs](docs/comparison.md) | [Design decisions](docs/history/README.md) |
-| [Configuration](docs/reference.md) · [Compatibility](docs/compatibility.md) · [Frontend handoff](docs/frontend-handoff.md) | [Contribution and review workflow](CONTRIBUTING.md) |
+| [First domain tutorial](docs/tutorial/first-domain.md) | [Design decisions (ADRs)](docs/history/README.md) |
+| [Example apps](examples/) | [Workflow and exceptions](docs/ai/shared/target-operating-model.md) |
+| [Configuration](docs/reference.md) | [Compatibility](docs/compatibility.md) |
+| [WebSocket and SSE guide](docs/tutorial/websocket.md) | [Frontend handoff](docs/frontend-handoff.md) |
 
 ## Roadmap
 
-- [pgvector backend](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/11).
+- PostgreSQL vector search with pgvector (not started).
 
-See the [full roadmap](docs/reference.md#roadmap) and
-[issue tracker](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues).
+See the [full roadmap](docs/reference.md#roadmap) and the
+[open issues](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the PR workflow.
-The [examples](examples/) and
-[good first issues](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
-are entry points for new contributors.
+Contributions are welcome, with or without AI tools. Good ways to start:
+
+- **Add an example app.** The [examples](examples/) are small and separate from the
+  main code, and several came from contributors.
+- **Pick an issue.** Starter tasks carry the
+  [`good first issue`](https://github.com/Mr-DooSun/fastapi-agent-blueprint/labels/good%20first%20issue) label. If none is open, choose
+  any [open issue](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues) and comment on it.
+- **Fix a doc** that confused you, or ask in
+  [Discussions](https://github.com/Mr-DooSun/fastapi-agent-blueprint/discussions).
+
+[Your first pull request](CONTRIBUTING.md#your-first-pull-request) covers setup and
+the steps up to a merge.
+
+Thank you to [@aiedwardyi](https://github.com/aiedwardyi),
+[@Naman9245](https://github.com/Naman9245),
+[@Aydeing](https://github.com/Aydeing),
+[@Ayushhh26](https://github.com/Ayushhh26),
+[@vraj2131](https://github.com/vraj2131),
+[@ZachDreamZ](https://github.com/ZachDreamZ),
+[@naveenb-ai](https://github.com/naveenb-ai),
+[@Diyaaa-12](https://github.com/Diyaaa-12)
+and [@siddhanttiwari19](https://github.com/siddhanttiwari19)
+for contributing. Everyone is on the [contributors page](https://github.com/Mr-DooSun/fastapi-agent-blueprint/graphs/contributors).
 
 ## License
 
-[MIT](LICENSE) — free for commercial use, modification, and distribution.
-
----
-
-<p align="center">
-<a href="https://star-history.com/#Mr-DooSun/fastapi-agent-blueprint&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Mr-DooSun/fastapi-agent-blueprint&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Mr-DooSun/fastapi-agent-blueprint&type=Date" />
-    <img alt="Star History" src="https://api.star-history.com/svg?repos=Mr-DooSun/fastapi-agent-blueprint&type=Date" width="600" />
-  </picture>
-</a>
-</p>
+[MIT](LICENSE)

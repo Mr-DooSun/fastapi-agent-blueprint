@@ -76,12 +76,13 @@ python run_server_local.py --env local
 | `pydantic-ai` | `pydantic-ai-slim` + `tiktoken` | `EMBEDDING_PROVIDER` / `LLM_PROVIDER` and any agent-based domain |
 | `pydantic-ai-anthropic` | Anthropic provider for PydanticAI | `LLM_PROVIDER=anthropic` |
 | `pydantic-ai-google` | Google provider for PydanticAI | `EMBEDDING_PROVIDER=google` / `LLM_PROVIDER=google` |
+| `otel` | OpenTelemetry API, SDK and OTLP exporter | `OTEL_ENABLED=true` tracing ([guide](operations/observability-otel.md)) |
 | `pydantic-ai-duckduckgo` | DuckDuckGo search tool for PydanticAI (`ddgs`) | `examples/web_search_chatbot/` real search tool |
 
 Pass `--extra <name>` to `uv sync` for each capability you need. `make setup` pulls `--extra admin --extra aws` by default for full dev coverage; `make quickstart` only needs `--extra admin` (it runs on SQLite + InMemory broker). Every other extra opts in explicitly.
 
-The NiceGUI admin dashboard authenticates through the DB-backed `auth` domain.
-Use `ADMIN_BOOTSTRAP_*` settings to create or promote the initial admin user;
+The NiceGUI admin dashboard authenticates through the `admin_identity` domain.
+The `ADMIN_BOOTSTRAP_*` account only opens the setup form that creates the first admin;
 `ADMIN_ID` / `ADMIN_PASSWORD` are no longer the login authority.
 
 ---
@@ -141,6 +142,7 @@ fastapi-agent-blueprint/
 │   ├── _apps/                       # App entry points
 │   │   ├── server/                  # FastAPI HTTP server
 │   │   ├── worker/                  # Taskiq async worker
+│   │   ├── mcp/                     # MCP server (optional process)
 │   │   └── admin/                   # NiceGUI admin app (mounted on server)
 │   │
 │   ├── _core/                       # Shared infrastructure
@@ -286,7 +288,7 @@ for the live view.
 ### Phase 1 — AI agent foundation
 
 - [x] MCP server interface ([#18](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/18))
-- [ ] Additional vector backend: pgvector ([#11](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/11))
+- [ ] Additional vector backend: pgvector (not started)
 - [x] JWT authentication ([#4](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/4))
 - [x] PydanticAI Agent integration ([#15](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/15))
 
@@ -294,11 +296,11 @@ for the live view.
 
 - [x] Structured logging — structlog ([#9](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/9))
 - [x] Error notifications ([#17](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/17), worker coverage [#310](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/310), channel routing [#286](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/286)) — [runbook](operations/error-notifications.md)
-- [ ] CRUD data validation ([#10](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/10))
+- [x] CRUD data validation ([#10](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/10))
 
 ### Phase 3 — Ecosystem
 
-- [ ] Test coverage expansion ([#2](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/2))
+- [x] HTTP middleware contract tests ([#2](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/2))
 - [x] Performance testing — Locust ([#3](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/3))
 - [x] Serverless deployment ([#6](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/6)) — optional AWS Lambda [guide](operations/aws-lambda.md) and template; not deployed to AWS by this project
 - [x] WebSocket documentation ([#1](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/1)) — [guide](tutorial/websocket.md) and [example](../examples/streaming_chat/); the server itself ships no WebSocket endpoint
@@ -321,7 +323,7 @@ for the live view.
 ## Selected ADRs
 
 Every technical choice in this project is captured as an ADR.
-The 14 load-bearing decisions a contributor must understand live at
+The active decisions live at
 [`docs/history/README.md`](history/README.md); historical / superseded / tooling decisions
 are preserved under [`docs/history/archive/`](history/archive/).
 

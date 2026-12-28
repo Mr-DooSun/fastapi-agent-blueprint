@@ -34,11 +34,19 @@ cp -r examples/web_search_chatbot src/web_search_chatbot
 ```bash
 uv sync --extra admin --extra pydantic-ai-duckduckgo --extra openai
 ```
-> Note: If you run `make quickstart` again after this, it re-syncs with only the `admin` extra — you'll need to re-run the combined sync above.
+For Anthropic add `--extra pydantic-ai-anthropic`; for Bedrock add `--extra aws`.
+
+> Do not start the server with `make quickstart`: it re-syncs with only the
+> `admin` extra and removes these packages. `uv sync` also removes extras you do
+> not list; in a development checkout, `make setup` restores them.
 
 ### 3. Configure Environment Variables
 
-Edit `_env/quickstart.env` (or create a local env file) and configure your LLM provider and API key:
+Create the env file if it does not exist, then edit it to set your LLM provider and API key:
+
+```bash
+cp -n _env/quickstart.env.example _env/quickstart.env
+```
 
 ```env
 LLM_PROVIDER=openai
@@ -52,7 +60,7 @@ Supported providers are `openai`, `anthropic`, and `bedrock`. No separate API ke
 
 ```bash
 rm -f ./quickstart.db  # Wipes old SQLite database so new tables migrate on start
-make quickstart
+uv run python run_server_local.py --env quickstart
 ```
 
 ### 5. Exercise the Endpoints

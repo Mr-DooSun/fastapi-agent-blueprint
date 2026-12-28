@@ -126,19 +126,23 @@ from src.url_shortener.interface.worker.tasks.cleanup_expired_links_task import 
 
 
 async def main() -> None:
-    # Mirror the worker bootstrap: build the domain container on the shared
-    # CoreContainer and wire the task module so @inject can resolve
-    # Provide[UrlShortenerContainer.link_service].
-    url_shortener_container = UrlShortenerContainer(core_container=core_container)
-    url_shortener_container.wire(
-        modules=["src.url_shortener.interface.worker.tasks.cleanup_expired_links_task"]
-    )
+    try:
+        # Mirror the worker bootstrap: build the domain container on the shared
+        # CoreContainer and wire the task module so @inject can resolve
+        # Provide[UrlShortenerContainer.link_service].
+        url_shortener_container = UrlShortenerContainer(core_container=core_container)
+        url_shortener_container.wire(
+            modules=["src.url_shortener.interface.worker.tasks.cleanup_expired_links_task"]
+        )
 
-    # InMemory broker executes the task inline in THIS process.
-    result = await cleanup_expired_links_task.kiq()
-    task_result = await result.wait_result()
-    task_result.raise_for_error()  # wait_result() alone won't re-raise task errors
-    print(f"cleanup task deleted {task_result.return_value} expired link(s)")
+        # InMemory broker executes the task inline in THIS process.
+        result = await cleanup_expired_links_task.kiq()
+        task_result = await result.wait_result()
+        task_result.raise_for_error()  # wait_result() alone won't re-raise task errors
+        print(f"cleanup task deleted {task_result.return_value} expired link(s)")
+    finally:
+        # Close the database connections, or the SQLite one keeps the process alive.
+        await core_container.database().dispose()
 
 
 asyncio.run(main())

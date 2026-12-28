@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The README and its Korean version are shorter, show the admin UI and state the supported
+  Python versions (3.12.9 to 3.14).
+- `CONTRIBUTING.md` starts with a short path to a first pull request. AI tools are
+  optional, and their setup notes moved to the end of the file.
+
+### Fixed
+
+- `make quickstart` stops when the dependencies do not install. Before, on Python 3.15 it
+  started a server without the admin UI and still printed the admin address. It also
+  prints which admin login works before and after `make demo`.
+- `make setup` works in a folder that already has a virtual environment, for example
+  after `make quickstart`. Before, it stopped with an error.
+- The first-domain tutorial and the scaffolding reference gave the server bootstrap
+  function a `database` argument that the application does not pass, so the server failed
+  to start.
+
 ## [0.14.0] - 2026-12-28
 
 ### Upgrading

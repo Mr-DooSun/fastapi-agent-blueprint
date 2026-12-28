@@ -26,7 +26,7 @@ Quick index for the `docs/` folder.
 
 | Page | What it covers |
 |---|---|
-| [reference.md](reference.md) | Full env var list, tech stack, project tree, `make` targets, roadmap |
+| [reference.md](reference.md) | PostgreSQL setup, optional extras, tech stack, project tree, roadmap |
 | [frontend-handoff.md](frontend-handoff.md) | OpenAPI contract, camelCase wire format, JWT flow, Orval / Bruno / Hey API recipes |
 
 ## Operations
@@ -48,8 +48,8 @@ Quick index for the `docs/` folder.
 
 The [history/](history/) folder contains Architecture Decision Records (ADRs).
 
-- 29 active ADRs in `history/` — open and in effect
-- 30 archived ADRs in `history/archive/` — superseded or historical
+- Active ADRs in `history/` — open and in effect
+- Archived ADRs in `history/archive/` — superseded or historical
 
 Start at [history/README.md](history/README.md) for the index.
 

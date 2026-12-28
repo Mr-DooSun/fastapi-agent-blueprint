@@ -4,9 +4,9 @@
 
 **In scope:**
 - Bug reports on shipped features (use [GitHub Issues](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues))
-- Security vulnerabilities (email the maintainer — see [SECURITY.md](SECURITY.md))
+- Security vulnerabilities (report privately through GitHub, not in a public issue — see [SECURITY.md](SECURITY.md))
 - Documentation drift (factual errors, broken links, stale examples)
-- Good-first-issue PR review (see [CONTRIBUTING.md](CONTRIBUTING.md))
+- Pull request review, including your first one (see [CONTRIBUTING.md](CONTRIBUTING.md#your-first-pull-request))
 
 **Out of scope:**
 - Deployment and infrastructure consulting
@@ -42,4 +42,4 @@ During the `0.x` series, MINOR bumps may introduce breaking changes with a docum
 
 ## Asking questions
 
-Prefer [GitHub Discussions](https://github.com/Mr-DooSun/fastapi-agent-blueprint/discussions) for usage questions — it keeps answers searchable for future users. Reserve GitHub Issues for confirmed bugs and feature proposals with a clear use case.
+Prefer [GitHub Discussions (Q&A)](https://github.com/Mr-DooSun/fastapi-agent-blueprint/discussions/categories/q-a) for usage and setup questions — it keeps answers searchable for future users. Reserve GitHub Issues for confirmed bugs and feature proposals with a clear use case.

@@ -42,9 +42,10 @@ body:
       label: Environment
       description: Your environment details.
       placeholder: |
-        - Python version: 3.12.x
+        - Python version: 3.x.y
         - OS: macOS / Linux / Windows
-        - fastapi-agent-blueprint version: v0.1.0
+        - Release tag or commit: output of `git describe --tags`
+        - Database: SQLite / PostgreSQL / MySQL
     validations:
       required: false
 
