@@ -99,7 +99,7 @@ Response (once completed by the background worker):
     "payload": {
       "charge_id": "ch_123",
       "amount": 2999,
-      "processed_summary": "Processed event 1 from source '\''stripe'\'' at 2026-06-13 22:11:00.200000+00:00"
+      "processed_summary": "Processed event 1 from source 'stripe' at 2026-06-13 22:11:00.200000+00:00"
     },
     "status": "done",
     "receivedAt": "2026-06-13T22:11:00",

@@ -77,7 +77,8 @@ Response format:
 
 ```json
 {
-  "status": "success",
+  "success": true,
+  "message": "Request processed successfully",
   "data": {
     "reply": "The latest stable version of Python is 3.13.x as of the search results.",
     "confidence": 0.9,
@@ -96,13 +97,14 @@ Response format:
 
 ```json
 {
-  "status": "success",
+  "success": true,
+  "message": "Request processed successfully",
   "data": {
     "id": 1,
     "prompt": "What is the latest stable version of Python?",
     "reply": "The latest stable version of Python is 3.13.x as of the search results.",
     "tokensUsed": 210,
-    "createdAt": "2026-06-20T17:52:12.456Z"
+    "createdAt": "2026-06-20T17:52:12"
   }
 }
 ```

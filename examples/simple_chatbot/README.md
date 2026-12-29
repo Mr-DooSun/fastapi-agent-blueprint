@@ -74,11 +74,12 @@ curl -X POST http://127.0.0.1:8001/v1/chat \
 Response format:
 ```json
 {
-  "status": "success",
+  "success": true,
+  "message": "Request processed successfully",
   "data": {
     "reply": "Blue is a cool, calming color that is often associated with the sky and the sea, representing depth, stability, and trust.",
     "confidence": 0.95,
-    "tokens_used": 64
+    "tokensUsed": 64
   }
 }
 ```
@@ -92,13 +93,14 @@ curl http://127.0.0.1:8001/v1/chat/1
 Response format:
 ```json
 {
-  "status": "success",
+  "success": true,
+  "message": "Request processed successfully",
   "data": {
     "id": 1,
     "prompt": "Explain the color blue in one sentence.",
     "reply": "Blue is a cool, calming color that is often associated with the sky and the sea, representing depth, stability, and trust.",
-    "tokens_used": 64,
-    "created_at": "2026-06-20T17:52:12.456Z"
+    "tokensUsed": 64,
+    "createdAt": "2026-06-20T17:52:12"
   }
 }
 ```
