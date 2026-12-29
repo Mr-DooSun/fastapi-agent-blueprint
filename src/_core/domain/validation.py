@@ -232,6 +232,15 @@ def _coerce_error(
     return ValidationErrorDetail.model_validate(error)
 
 
+def has_unqueryable_text_chars(text: str) -> bool:
+    """True when ``text`` holds a NUL byte or a lone surrogate.
+
+    PostgreSQL text cannot hold NUL, SQLite reads a NUL as the end of a LIKE
+    pattern, and a lone surrogate has no UTF-8 form.
+    """
+    return any(char == "\x00" or "\ud800" <= char <= "\udfff" for char in text)
+
+
 def search_term_problem(term: str) -> str | None:
     """Why ``term`` cannot be searched for, or ``None`` when it can.
 
@@ -240,7 +249,6 @@ def search_term_problem(term: str) -> str | None:
     """
     if len(term) > MAX_SEARCH_TERM_LENGTH:
         return f"Search term is too long (max {MAX_SEARCH_TERM_LENGTH} characters)"
-    # A lone surrogate has no UTF-8 form.
-    if any(char == "\x00" or "\ud800" <= char <= "\udfff" for char in term):
+    if has_unqueryable_text_chars(term):
         return "Search term has characters that cannot be searched"
     return None

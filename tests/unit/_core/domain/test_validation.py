@@ -11,6 +11,7 @@ from src._core.domain.validation import (
     collect_duplicate_field_errors,
     collect_unique_field_errors,
     ensure_conditionally_required,
+    has_unqueryable_text_chars,
 )
 
 
@@ -114,3 +115,21 @@ async def test_collect_unique_field_errors_uses_repository_primitives():
             type="unique",
         )
     ]
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("req-1", False),
+        ("", False),
+        ('a/b?c#d%2F"é', False),
+        ("홍길동", False),
+        ("a\tb\nc", False),
+        ("a\x00b", True),
+        ("\x00", True),
+        ("\ud800", True),
+        ("req\udfff", True),
+    ],
+)
+def test_has_unqueryable_text_chars(text, expected):
+    assert has_unqueryable_text_chars(text) is expected

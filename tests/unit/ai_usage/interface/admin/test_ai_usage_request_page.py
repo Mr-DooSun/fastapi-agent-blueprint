@@ -205,6 +205,39 @@ async def test_unknown_request_id_says_so_and_is_shown_as_text(monkeypatch, clie
     assert not [e for e in client.elements.values() if isinstance(e, ui.html)]
 
 
+@pytest.mark.parametrize(
+    "request_id",
+    ["a\x00b", "\x00", "\ud800", "req\udfff"],
+    ids=["nul-middle", "nul-only", "high-surrogate", "low-surrogate"],
+)
+async def test_unqueryable_request_id_skips_the_query_and_shows_not_found(
+    monkeypatch, client, request_id
+):
+    """A NUL or lone surrogate would fail in PostgreSQL; show not found instead (#555)."""
+    _sign_in(monkeypatch, "ai_usage")
+    reported: list[str] = []
+
+    async def handle(exc: Exception, context: str = "", critical: bool = False) -> None:
+        reported.append(context)
+
+    monkeypatch.setattr(AdminErrorHandler, "handle", handle)
+
+    service = await _open(
+        monkeypatch,
+        client,
+        RuntimeError("query should not run"),
+        request_id=request_id,
+    )
+
+    assert service.asked == []
+    assert reported == []
+    assert _grids(client) == []
+    texts = _texts(client)
+    assert "No agent call is recorded for this request ID." in texts
+    assert request_id in texts
+    assert not [e for e in client.elements.values() if isinstance(e, ui.html)]
+
+
 async def test_unreadable_ledger_is_reported(monkeypatch, client):
     _sign_in(monkeypatch, "ai_usage")
     reported: list[str] = []
