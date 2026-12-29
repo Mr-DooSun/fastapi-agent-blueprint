@@ -5,8 +5,8 @@ Start with the backend, then explore the [AI collaboration workflow](../README.m
 
 ## Prerequisites
 
-- Python 3.12.9 to 3.14. The admin extra does not install on Python 3.15 yet: see
-  [Troubleshooting](#troubleshooting)
+- Python 3.12.9 to 3.14. Python 3.15 also installs, but compiles some packages from
+  source: see [Troubleshooting](#troubleshooting)
 - [`uv`](https://docs.astral.sh/uv/) (package manager)
 - Git and `make`; the demos also require `curl` and `python3` on your PATH
 
@@ -159,10 +159,9 @@ the `admin_identity` domain; the bootstrap account only opens the first-admin se
 
 ## Troubleshooting
 
-- **Python 3.15: `make quickstart` stops with `Dependency install failed`** — the admin
-  extra has no Python 3.15 wheels yet
-  ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)). Use 3.14;
-  uv downloads it if needed: `UV_PYTHON=3.14 make quickstart`
+- **Python 3.15: `make quickstart` stops with `Dependency install failed`** — some
+  packages are compiled from source on 3.15, which needs a C compiler. Install one, or
+  use 3.14 (uv downloads it if needed): `UV_PYTHON=3.14 make quickstart`
 
 - **Port 8001 already in use** — kill the previous server:
   `pkill -f run_server_local.py`

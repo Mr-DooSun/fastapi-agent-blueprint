@@ -55,7 +55,7 @@ quickstart:
 	uv sync --extra admin || { \
 		echo ""; \
 		echo "!  Dependency install failed, so the server was not started."; \
-		echo "!  Python 3.12.9 to 3.14 is supported here. If uv picked 3.15, run:"; \
+		echo "!  Python 3.12.9 to 3.14 is supported here. 3.15 needs a C compiler; to use 3.14:"; \
 		echo "!      UV_PYTHON=3.14 make quickstart"; \
 		echo ""; \
 		exit 1; \

@@ -76,8 +76,8 @@ make demo-rag   # 문서를 올리고 질문해서 출처가 달린 답변 받�
   쓰면 첫 관리자를 만드는 화면이 열립니다.
 
 > [!NOTE]
-> 기본 Python이 3.15라면 `UV_PYTHON=3.14 make quickstart`로 실행하세요. 관리자 화면은
-> 아직 3.15에 설치되지 않습니다([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)).
+> Python 3.15에서는 일부 패키지를 소스에서 빌드하므로 C 컴파일러가 필요합니다.
+> 빌드를 피하려면 `UV_PYTHON=3.14 make quickstart`로 실행하세요.
 
 이 계정과 설정은 로컬 체험용입니다. 체험은 새로 클론한 폴더에서 하세요. 기존 개발 환경에서
 `make quickstart`를 실행하면 선택 패키지가 제거될 수 있습니다.
