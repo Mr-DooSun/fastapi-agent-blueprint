@@ -94,10 +94,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ENV=stg` or `ENV=prod`, the worker and the MCP server had that name too in
   `pg_stat_activity`.
 - **Add `agent_usage_record_unconfirmed` to alerts on `agent_usage_record_failed`**
-  (#519). A usage write that is stopped at its 30-second limit is logged under the new
-  name, because its row can be stored all the same. In your own code, a finished call inside
-  `track_agent_usage` then raises `UsageRecordUnconfirmedError`, a `TimeoutError`, unless
-  you pass `strict_record=False`.
+  (#519). When a usage write is stopped at its 30-second limit (its row can still be
+  stored), what happens depends on the call outcome and `strict_record`:
+  - Finished call with `strict_record=True` (default): raises
+    `UsageRecordUnconfirmedError` (a `TimeoutError`); the tracker does not log
+    `agent_usage_record_unconfirmed`, so an alert on the log name alone misses this case.
+  - Finished call with `strict_record=False`: logs `agent_usage_record_unconfirmed`.
+  - Failed or cancelled call (either `strict_record` setting): logs
+    `agent_usage_record_unconfirmed`.
 - **Update the base image on purpose** (#523). Rebuilding the application image no longer
   brings a newer Python base image or its operating system fixes. Merge the Dependabot
   pull requests that do, and in a fork check that Dependabot version updates are enabled.
