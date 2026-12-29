@@ -12,8 +12,7 @@ Two properties are pinned here because both are invisible to a functional test:
 
 from __future__ import annotations
 
-import asyncio
-import time
+import threading
 import uuid
 
 import bcrypt
@@ -31,61 +30,56 @@ class TestPasswordHelperIsAwaitable:
         assert await security.verify_password_async(raw, digest) is True
         assert await security.verify_password_async(uuid.uuid4().hex, digest) is False
 
-    async def test_hash_does_not_block_the_event_loop(self):
-        """A concurrent 10 ms heartbeat must keep ticking while a hash runs.
+    async def test_hash_does_not_block_the_event_loop(self, monkeypatch):
+        """Hashing must run on a worker thread, not the event loop thread.
 
-        Without offloading, the worst tick equals the bcrypt cost (~220 ms) and
-        every other request on the worker is frozen for that long.
+        Without offloading, bcrypt (~220 ms) stalls every concurrent task on
+        the event loop for the duration.
         """
-        ticks: list[float] = []
+        loop_thread = threading.get_ident()
+        worker_threads: list[int] = []
+        real_hashpw = bcrypt.hashpw
 
-        async def heartbeat() -> None:
-            try:
-                while True:
-                    started = time.perf_counter()
-                    await asyncio.sleep(0.01)
-                    ticks.append((time.perf_counter() - started) * 1000)
-            except asyncio.CancelledError:
-                pass
+        def recording_hashpw(password: bytes, salt: bytes) -> bytes:
+            digest_bytes = real_hashpw(password, salt)
+            # Record after the real bcrypt call completes so work actually ran.
+            worker_threads.append(threading.get_ident())
+            return digest_bytes
 
-        beat = asyncio.create_task(heartbeat())
-        await asyncio.sleep(0.05)
-        await security.hash_password_async(uuid.uuid4().hex)
-        await asyncio.sleep(0.05)
-        beat.cancel()
-        await asyncio.gather(beat, return_exceptions=True)
+        monkeypatch.setattr(security.bcrypt, "hashpw", recording_hashpw)
 
-        assert ticks, "heartbeat never ran"
-        # bcrypt costs ~220 ms; a 100 ms ceiling fails loudly if the offload is
-        # removed while staying far above normal scheduler jitter.
-        assert max(ticks) < 100, (
-            f"event loop stalled for {max(ticks):.1f} ms during hashing — "
-            "the bcrypt call is running on the loop"
+        digest = await security.hash_password_async(uuid.uuid4().hex)
+
+        assert digest.startswith("$2")
+        assert len(worker_threads) == 1, "expected exactly one bcrypt.hashpw call"
+        assert worker_threads[0] != loop_thread, (
+            f"bcrypt.hashpw ran on the event loop thread ({loop_thread}) "
+            "instead of a worker thread"
         )
 
-    async def test_verify_does_not_block_the_event_loop(self):
+    async def test_verify_does_not_block_the_event_loop(self, monkeypatch):
+        """Verification must run on a worker thread, not the event loop thread."""
         raw = uuid.uuid4().hex
-        digest = await security.hash_password_async(raw)
-        ticks: list[float] = []
+        digest = security.hash_password(raw)
+        loop_thread = threading.get_ident()
+        worker_threads: list[int] = []
+        real_checkpw = bcrypt.checkpw
 
-        async def heartbeat() -> None:
-            try:
-                while True:
-                    started = time.perf_counter()
-                    await asyncio.sleep(0.01)
-                    ticks.append((time.perf_counter() - started) * 1000)
-            except asyncio.CancelledError:
-                pass
+        def recording_checkpw(password: bytes, hashed: bytes) -> bool:
+            matched_result = real_checkpw(password, hashed)
+            # Record after the real bcrypt call so malformed digests are not counted.
+            worker_threads.append(threading.get_ident())
+            return matched_result
 
-        beat = asyncio.create_task(heartbeat())
-        await asyncio.sleep(0.05)
-        await security.verify_password_async(raw, digest)
-        await asyncio.sleep(0.05)
-        beat.cancel()
-        await asyncio.gather(beat, return_exceptions=True)
+        monkeypatch.setattr(security.bcrypt, "checkpw", recording_checkpw)
 
-        assert max(ticks) < 100, (
-            f"event loop stalled for {max(ticks):.1f} ms during verification"
+        matched = await security.verify_password_async(raw, digest)
+
+        assert matched is True
+        assert len(worker_threads) == 1, "expected exactly one bcrypt.checkpw call"
+        assert worker_threads[0] != loop_thread, (
+            f"bcrypt.checkpw ran on the event loop thread ({loop_thread}) "
+            "instead of a worker thread"
         )
 
 
