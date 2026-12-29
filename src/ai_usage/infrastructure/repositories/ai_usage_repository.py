@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 
+from src._core.domain.validation import has_unqueryable_text_chars
 from src._core.infrastructure.persistence.rdb.base_repository import BaseRepository
 from src._core.infrastructure.persistence.rdb.database import Database
 from src.ai_usage.domain.dtos.ai_usage_dto import (
@@ -166,6 +167,8 @@ class AiUsageRepository(BaseRepository[AiUsageDTO]):
         oldest rows leaves the parents in. The exception is a child that outlives its
         parent, such as a background task: its parent's row is older and can be cut.
         """
+        if has_unqueryable_text_chars(request_id):
+            return [], 0
         of_request = AiUsageModel.request_id == request_id
         async with self.database.session() as session:
             result = await session.execute(

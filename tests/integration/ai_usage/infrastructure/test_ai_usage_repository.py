@@ -12,7 +12,10 @@ from src.ai_usage.infrastructure.database.models.ai_usage_model import AiUsageMo
 from src.ai_usage.infrastructure.repositories.ai_usage_repository import (
     AiUsageRepository,
 )
-from tests.factories.ai_usage_factory import make_create_ai_usage_request
+from tests.factories.ai_usage_factory import (
+    make_agent_usage_record,
+    make_create_ai_usage_request,
+)
 
 
 @pytest.mark.asyncio
@@ -225,6 +228,38 @@ async def test_calls_of_a_request_keep_the_latest_and_count_them_all(test_db):
     # The oldest row is cut first. Here that is a child, so no call loses its parent.
     assert shape(cut) == [first_run[0], first_run[2], *second_run]
     assert whole.total_calls == cut.total_calls == 6
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case_id, request_id",
+    [
+        ("nul-middle", "a\x00b"),
+        ("nul-only", "\x00"),
+        ("high-surrogate", "\ud800"),
+        ("low-surrogate", "req\udfff"),
+    ],
+)
+async def test_select_calls_by_request_id_returns_empty_for_unqueryable_ids(
+    test_db, monkeypatch, case_id, request_id
+):
+    """Unqueryable IDs never query the database and return empty on every engine (#555)."""
+    service = AiUsageService(ai_usage_repository=AiUsageRepository(database=test_db))
+    await service.record_usage(
+        make_agent_usage_record(
+            call_id=f"unqueryable-{case_id}", request_id="valid-req"
+        )
+    )
+
+    def _fail_session():
+        raise AssertionError("database query should not run for unqueryable ID")
+
+    monkeypatch.setattr(test_db, "session", _fail_session)
+
+    tree = await service.get_request_call_tree(request_id=request_id, limit=10)
+
+    assert tree.nodes == []
+    assert tree.total_calls == 0
 
 
 async def test_concurrent_writes_store_every_call_once(test_db):

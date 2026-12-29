@@ -4,6 +4,7 @@ from typing import Any, Protocol, cast
 
 from nicegui import ui
 
+from src._core.domain.validation import has_unqueryable_text_chars
 from src._core.infrastructure.admin import components as c
 from src._core.infrastructure.admin.auth import require_auth
 from src._core.infrastructure.admin.base_admin_page import BaseAdminPage
@@ -159,14 +160,19 @@ async def ai_usage_request_page(request_id: str) -> None:
     c.page_header("Request call tree", back_to="/admin/ai_usage")
     c.field_row("Request ID", request_id)
 
-    try:
-        service = cast(_CallTreeService, ai_usage_admin_page._get_service())
-        tree = await service.get_request_call_tree(
-            request_id=request_id, limit=_MAX_CALLS
-        )
-    except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
-        await c.report_error(exc, context="ai_usage_request")
-        return
+    # PostgreSQL text cannot hold NUL and lone surrogates have no UTF-8 form;
+    # no stored request ID can carry them, so skip the query (#555).
+    if has_unqueryable_text_chars(request_id):
+        tree = AiUsageCallTreeDTO(nodes=[], total_calls=0)
+    else:
+        try:
+            service = cast(_CallTreeService, ai_usage_admin_page._get_service())
+            tree = await service.get_request_call_tree(
+                request_id=request_id, limit=_MAX_CALLS
+            )
+        except Exception as exc:  # noqa: BLE001 - delegated to AdminErrorHandler
+            await c.report_error(exc, context="ai_usage_request")
+            return
 
     if not tree.nodes:
         with c.empty_state():
