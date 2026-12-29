@@ -5,6 +5,10 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
+from pymysql.err import OperationalError as DriverOperationalError
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
+from structlog.testing import capture_logs
 
 from src._core.application.usage_tracker import track_agent_usage
 from src.ai_usage.domain.services.ai_usage_service import AiUsageService
@@ -308,3 +312,97 @@ async def test_a_stalled_insert_does_not_hold_up_another_call(test_db):
 
         await blocker.rollback()
     assert (await asyncio.wait_for(stalled, 5)).call_id == "stalled"
+
+
+async def test_writers_of_one_call_survive_a_deadlock(test_db):
+    """MySQL ends all but one of them with error 1213 when the blocker rolls back (#557)."""
+    if test_db.async_engine.dialect.name == "sqlite":
+        pytest.skip("SQLite takes one writer at a time")
+    service = AiUsageService(ai_usage_repository=AiUsageRepository(database=test_db))
+
+    async def write() -> None:
+        async with track_agent_usage(
+            call_id="deadlock",
+            agent_name="deadlock",
+            model="gpt-test",
+            recorder=service,
+        ):
+            pass
+
+    with capture_logs() as logs:
+        async with test_db.async_session_factory() as blocker:
+            blocker.add(
+                AiUsageModel(
+                    **make_create_ai_usage_request(call_id="deadlock").model_dump(
+                        exclude_none=True
+                    )
+                )
+            )
+            await blocker.flush()
+            writers = [asyncio.create_task(write()) for _ in range(4)]
+            await asyncio.sleep(0.2)
+            assert not any(writer.done() for writer in writers)
+            await blocker.rollback()
+        await asyncio.wait_for(asyncio.gather(*writers), 5)
+
+    assert "agent_usage_record_failed" not in [log["event"] for log in logs]
+    _, total = await service.get_usage_logs(page=1, page_size=10, agent_name="deadlock")
+    assert total == 1
+
+
+def _fail_commits(monkeypatch, *, code: int, times: int) -> list[AsyncSession]:
+    """Let the first ``times`` commits fail as MySQL does. Returns the sessions used."""
+    commit = AsyncSession.commit
+    sessions: list[AsyncSession] = []
+
+    async def failing_commit(session: AsyncSession) -> None:
+        sessions.append(session)
+        if len(sessions) <= times:
+            raise OperationalError(
+                "INSERT", {}, DriverOperationalError(code, "simulated")
+            )
+        await commit(session)
+
+    monkeypatch.setattr(AsyncSession, "commit", failing_commit)
+    return sessions
+
+
+async def test_insert_after_a_deadlock_uses_a_new_session(test_db, monkeypatch):
+    repo = AiUsageRepository(database=test_db)
+    sessions = _fail_commits(monkeypatch, code=1213, times=2)
+
+    stored = await repo.insert_usage_once(
+        entity=make_create_ai_usage_request(call_id="retried", org_id="retry-org")
+    )
+
+    assert stored.call_id == "retried"
+    assert len({id(session) for session in sessions}) == 3
+    _, total = await repo.select_usage_logs(page=1, page_size=10, org_id="retry-org")
+    assert total == 1
+
+
+async def test_insert_after_a_deadlock_returns_the_row_of_another_writer(
+    test_db, monkeypatch
+):
+    repo = AiUsageRepository(database=test_db)
+    request = make_create_ai_usage_request(call_id="other-writer")
+    first = await repo.insert_usage_once(entity=request)
+    _fail_commits(monkeypatch, code=1213, times=1)
+
+    assert (await repo.insert_usage_once(entity=request)).id == first.id
+
+
+@pytest.mark.parametrize(("code", "attempts"), [(1213, 3), (1205, 1)])
+async def test_insert_raises_a_lasting_deadlock_and_any_other_error(
+    test_db, monkeypatch, code, attempts
+):
+    """1205 is a lock wait timeout: it has waited long enough already."""
+    repo = AiUsageRepository(database=test_db)
+    sessions = _fail_commits(monkeypatch, code=code, times=100)
+
+    with pytest.raises(OperationalError):
+        await repo.insert_usage_once(
+            entity=make_create_ai_usage_request(call_id=f"failing-{code}")
+        )
+
+    assert len(sessions) == attempts
