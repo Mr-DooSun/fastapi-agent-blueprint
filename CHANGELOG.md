@@ -47,6 +47,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Updated `aiohttp`, `pyjwt`, `certifi`, `brotli`, `brotlicffi` and `anyio` to versions
   that fix published advisories.
+- Updated `dnspython`, `pyasn1`, `docutils`, `lxml-html-clean`, OpenTelemetry (1.46.2),
+  `msgpack` and `filelock` to versions that fix published advisories. `orjson` still has
+  one with no fixed release (#584). On Python 3.15 the `otel` extra no longer compiles
+  `grpcio`.
 
 ## [0.14.0] - 2026-12-28
 
