@@ -103,7 +103,7 @@ uv run python run_server_local.py --env local
 ```
 </details>
 
-If `uv` picks Python 3.15, run `UV_PYTHON=3.14 make setup`: some optional packages do not install on 3.15 yet.
+If `uv` picks Python 3.15, some packages are compiled from source and need a C compiler. To skip that, run `UV_PYTHON=3.14 make setup`.
 
 ## Project structure
 

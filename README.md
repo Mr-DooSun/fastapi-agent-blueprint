@@ -75,8 +75,8 @@ Then open:
   first-admin setup instead.
 
 > [!NOTE]
-> If your default Python is 3.15, run `UV_PYTHON=3.14 make quickstart`. The admin UI
-> does not install on 3.15 yet ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)).
+> On Python 3.15 some packages are compiled from source, so you need a C compiler.
+> To skip that, run `UV_PYTHON=3.14 make quickstart`.
 
 These logins and settings are for local evaluation only. Use a fresh clone:
 `make quickstart` can remove optional packages from an existing development setup.
