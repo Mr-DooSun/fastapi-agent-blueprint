@@ -8,12 +8,14 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import StatementError
 from structlog.testing import capture_logs
 
 from src._core.infrastructure.persistence.rdb.config import DatabaseConfig
 from src._core.infrastructure.persistence.rdb.database import Base, Database
 from src._core.infrastructure.persistence.rdb.sqlite_connection import (
     MalformedSqliteText,
+    MalformedSqliteTextWriteError,
 )
 from src.admin_identity.domain.services.admin_identity_service import (
     AdminIdentityService,
@@ -98,12 +100,11 @@ async def test_repository_reads_and_repairs_rows_with_non_utf8_sqlite_text(
         assert rows["valid"].permissions == ["accounts", "docs"]
         assert rows["valid"].permissions_malformed is False
 
-        # Logs name the affected table and columns cleanly without raw byte leakage.
+        # Logs name the affected columns cleanly without raw byte leakage.
         warning_events = [
             entry for entry in logs if entry.get("event") == "sqlite_non_utf8_text_read"
         ]
         assert len(warning_events) >= 2
-        assert all(e["table"] == "admin_identity" for e in warning_events)
         assert any(
             str(e.get("column", "")).endswith("full_name") for e in warning_events
         )
@@ -116,7 +117,7 @@ async def test_repository_reads_and_repairs_rows_with_non_utf8_sqlite_text(
         assert by_name is not None
         assert by_name.permissions_malformed is True
 
-        # Raw BLOB columns remain untouched bytes, and raw TEXT returns MalformedSqliteText.
+        # Binding a flagged marker back through a repository/session update is refused.
         async with db.session() as session:
             text_val = (
                 await session.execute(text("SELECT CAST(x'ff' AS TEXT)"))
@@ -126,6 +127,25 @@ async def test_repository_reads_and_repairs_rows_with_non_utf8_sqlite_text(
             ).scalar_one()
             assert isinstance(text_val, MalformedSqliteText)
             assert blob_val == b"\xff\x80"
+
+            with pytest.raises(
+                (MalformedSqliteTextWriteError, StatementError)
+            ) as exc_info:
+                await session.execute(
+                    text("UPDATE admin_identity SET full_name = :name WHERE id = 1"),
+                    {"name": text_val},
+                )
+            if isinstance(exc_info.value, StatementError):
+                assert isinstance(exc_info.value.orig, MalformedSqliteTextWriteError)
+
+        # Original raw bytes stay untouched after refused write-back.
+        check_raw = sqlite3.connect(db_path)
+        try:
+            assert check_raw.execute(
+                "SELECT hex(full_name) FROM admin_identity WHERE id = 1"
+            ).fetchone() == ("FFFE",)
+        finally:
+            check_raw.close()
 
         # Accounts with malformed non-UTF-8 permissions can be repaired cleanly (#530 parity).
         service = AdminIdentityService(admin_repository=repo)

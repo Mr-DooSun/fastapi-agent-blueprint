@@ -28,20 +28,21 @@ def test_decode_sqlite_text_preserves_valid_utf8_and_flags_invalid_bytes() -> No
     assert "\ufffd" not in flagged
 
 
-def test_lock_releasing_connection_flags_and_logs_table_and_column(
+def test_lock_releasing_connection_flags_and_logs_column(
     tmp_path: Path,
 ) -> None:
     db_path = tmp_path / "text.db"
     conn = sqlite3.connect(db_path, factory=LockReleasingConnection)
     try:
-        conn.execute("CREATE TABLE sample_items (id INT, txt TEXT, bin BLOB)")
-        conn.execute(
+        cur = conn.cursor()
+        cur.execute("CREATE TABLE sample_items (id INT, txt TEXT, bin BLOB)")
+        cur.execute(
             "INSERT INTO sample_items VALUES (1, CAST(x'ff80' AS TEXT), x'ff80')"
         )
-        conn.execute("INSERT INTO sample_items VALUES (2, 'clean', x'0102')")
+        cur.execute("INSERT INTO sample_items VALUES (2, 'clean', x'0102')")
 
         with capture_logs() as logs:
-            rows = conn.execute(
+            rows = cur.execute(
                 "SELECT id, txt, bin FROM sample_items ORDER BY id"
             ).fetchall()
 
@@ -58,15 +59,20 @@ def test_lock_releasing_connection_flags_and_logs_table_and_column(
             {
                 "event": "sqlite_non_utf8_text_read",
                 "log_level": "warning",
-                "table": "sample_items",
                 "column": "txt",
                 "byte_length": 2,
             }
         ]
 
-        # Writing the flagged marker back must fail loudly rather than overwriting raw bytes.
+        # Binding the flagged marker must fail loudly via sqlite3 adapter in any clause.
         with pytest.raises(MalformedSqliteTextWriteError):
             conn.execute("UPDATE sample_items SET txt = ? WHERE id = 1", (row0_txt,))
+        with pytest.raises(MalformedSqliteTextWriteError):
+            conn.executemany(
+                "UPDATE sample_items SET txt = ? WHERE id = ?", [(row0_txt, 1)]
+            )
+        with pytest.raises(MalformedSqliteTextWriteError):
+            conn.execute("SELECT id FROM sample_items WHERE txt = ?", (row0_txt,))
 
         raw_hex = conn.execute(
             "SELECT hex(txt) FROM sample_items WHERE id = 1"
