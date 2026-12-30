@@ -64,7 +64,7 @@ Skills are tested against the versions in the "Tested" column. Older versions ma
 
 | OS | Status | Notes |
 |---|---|---|
-| macOS (Apple Silicon / Intel) | Verified | Primary development platform |
+| macOS (Apple Silicon / Intel) | Verified | Primary development platform. `cryptography` (a core dependency through `pymysql[rsa]`) has no Intel macOS wheels since 49.0, so on Intel it is built from source, which needs Rust and OpenSSL |
 | Linux (Ubuntu 22.04+, Debian 12+) | Verified | CI runs on `ubuntu-latest` |
 | Windows (WSL2) | Best-effort | POSIX hooks require WSL2; native Windows not supported |
 | Windows (native) | Not supported | Pre-commit hooks use POSIX shell; contributions welcome |
@@ -75,7 +75,7 @@ Only Python 3.12+ is supported. The blueprint uses `match` statements, `TypeVar`
 
 CI runs Python 3.12 only. Python 3.13 and 3.14 are expected to work; open an issue if you hit a version-specific problem.
 
-On Python 3.15 the `admin`, `pydantic-ai`, `pydantic-ai-duckduckgo` and `otel` extras install ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)), checked on Linux with 3.15.3. Some locked packages have no 3.15 wheels and are built from source, so you need a C compiler even without extras. Every install builds `asyncpg`, `cffi`, `greenlet`, `markupsafe` and `gitignore-parser` (pure Python). `admin` also builds `httptools`, `pyyaml` and `uvloop`, and `pydantic-ai` also builds `regex`. `otel` builds nothing more: the lock has `grpcio` 1.86.1 on Python 3.15, which has 3.15 wheels.
+On Python 3.15 the `admin`, `pydantic-ai`, `pydantic-ai-duckduckgo` and `otel` extras install ([#553](https://github.com/Mr-DooSun/fastapi-agent-blueprint/issues/553)), checked on Linux with 3.15.3. Some locked packages have no 3.15 wheels and are built from source, so you need a C compiler even without extras. Every install builds `asyncpg`, `greenlet`, `markupsafe` and `gitignore-parser` (pure Python); the lock has `cffi` 2.1.1 on Python 3.15, which has 3.15 wheels. `admin` also builds `httptools`, `pyyaml` and `uvloop`, and `pydantic-ai` also builds `regex`. `otel` builds nothing more: the lock has `grpcio` 1.86.1 on Python 3.15, which has 3.15 wheels.
 
 ## Upgrading
 

@@ -52,6 +52,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `virtualenv` (dev only), which needed the newer `filelock`. `orjson` still has four
   advisories with no fixed release (#584). On Python 3.15 the `otel` extra no longer
   compiles `grpcio`.
+- Updated `pydantic-ai-slim` (1.107.12), `cryptography` (51.0.1), `urllib3`, `multidict`
+  and `h2`, and in the dev group `pip` and `werkzeug`, to versions that fix published
+  advisories. `pydantic-ai-slim` 1.107.7 and later caps `genai-prices` below 0.1, so it
+  moves back to 0.0.73. `cryptography` has no Intel macOS wheels since 49.0, so an Intel
+  Mac builds it from source (Rust and OpenSSL needed); on Python 3.15 `cffi` 2.1.1 is no
+  longer compiled. `starlette` still has advisories whose fix needs a newer FastAPI.
 
 ## [0.14.0] - 2026-12-28
 
