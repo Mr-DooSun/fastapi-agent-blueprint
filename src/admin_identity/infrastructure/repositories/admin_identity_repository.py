@@ -1,13 +1,16 @@
 from typing import cast
 
 from pydantic import BaseModel
-from sqlalchemy import CursorResult, String, delete, select, update
+from sqlalchemy import CursorResult, LargeBinary, String, delete, select, update
 from sqlalchemy import cast as sql_cast
 
 from src._core.domain.validation import collect_unique_field_errors
 from src._core.infrastructure.persistence.rdb.base_repository import BaseRepository
 from src._core.infrastructure.persistence.rdb.database import Database
 from src._core.infrastructure.persistence.rdb.exceptions import DatabaseException
+from src._core.infrastructure.persistence.rdb.sqlite_connection import (
+    MalformedSqliteText,
+)
 from src.admin_identity.domain.dtos.admin_identity_dto import (
     AdminIdentityDTO,
     is_permission_list,
@@ -128,9 +131,16 @@ class AdminIdentityRepository(BaseRepository[AdminIdentityDTO]):
             read = AdminIdentityDTO.model_validate(model, from_attributes=True)
             if set(read.permissions) != set(expected):
                 return None
+            if isinstance(read_text, MalformedSqliteText):
+                # Non-UTF-8 SQLite TEXT cannot roundtrip as UTF-8 bind text (#556).
+                stored_unchanged = sql_cast(
+                    AdminIdentityModel.permissions, LargeBinary
+                ).is_(read_text.raw_bytes)
+            else:
+                stored_unchanged = stored_text.is_not_distinct_from(read_text)
             result = await session.execute(
                 update(AdminIdentityModel)
-                .where(*is_account, stored_text.is_not_distinct_from(read_text))
+                .where(*is_account, stored_unchanged)
                 .values(permissions=permissions)
                 .execution_options(synchronize_session=False)
             )
