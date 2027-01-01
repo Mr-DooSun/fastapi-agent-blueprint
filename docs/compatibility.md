@@ -5,7 +5,8 @@
 | Component | Minimum | Tested |
 |---|---|---|
 | Python | 3.12.9 | 3.12 (CI) |
-| FastAPI | 0.115.12 | 0.128.0 |
+| FastAPI | 0.164.0 | 0.170.9 |
+| Starlette | 1.3.1 | 1.11.2 |
 | Pydantic | 2.10 | 2.12.5 |
 | SQLAlchemy | 2.0.40 | 2.0.45 |
 | Alembic | 1.15.2 | 1.17.2 |

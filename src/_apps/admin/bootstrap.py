@@ -1,10 +1,12 @@
+import contextlib
 import importlib
-from collections.abc import Callable
+from collections.abc import AsyncIterator
 from typing import Any, Protocol
 
 import structlog
 from fastapi import FastAPI
 from nicegui import app, ui
+from starlette.types import Lifespan
 
 from src._apps.admin.di.container import create_admin_container
 from src._apps.admin.pages import (
@@ -184,21 +186,31 @@ def _configure_agents_page(page_configs: list[BaseAdminPage], admin_container) -
         )
 
 
-class _SupportsEventHandler(Protocol):
-    """The one method this function needs, declared where it is needed.
+class _LifespanRouter(Protocol):
+    lifespan_context: Lifespan[Any]
 
-    It registers a `startup` handler and touches nothing else on the app, so
-    asking for `FastAPI` over-states the requirement and forces a test to build a
-    real application (or pass a double the type checker rejects) to exercise one
-    line of registration.
+
+class _SupportsLifespan(Protocol):
+    """The one attribute this function needs, declared where it is needed.
+
+    It wraps the app's lifespan and touches nothing else on the app, so asking
+    for `FastAPI` over-states the requirement and forces a test to build a real
+    application (or pass a double the type checker rejects) to exercise it.
     """
 
-    def add_event_handler(self, event_type: str, func: Callable[..., Any]) -> None: ...
+    @property
+    def router(self) -> _LifespanRouter: ...
 
 
 def _install_bootstrap_admin_seed(
-    fastapi_app: _SupportsEventHandler, admin_container
+    fastapi_app: _SupportsLifespan, admin_container
 ) -> None:
+    """Seed the bootstrap admin when the app starts.
+
+    This wraps the lifespan that is already there, as ``shutdown_otel_with`` does.
+    Starlette 1.0 removed ``add_event_handler`` from the application object, and
+    FastAPI keeps it on the router only for backward compatibility.
+    """
     if not settings.admin_bootstrap_enabled:
         return
 
@@ -224,7 +236,15 @@ def _install_bootstrap_admin_seed(
         else:
             _logger.info("admin_bootstrap_seed_skipped")
 
-    fastapi_app.add_event_handler("startup", _seed_admin_user)
+    inner = fastapi_app.router.lifespan_context
+
+    @contextlib.asynccontextmanager
+    async def lifespan(running: Any) -> AsyncIterator[Any]:
+        async with inner(running) as state:
+            await _seed_admin_user()
+            yield state
+
+    fastapi_app.router.lifespan_context = lifespan
 
 
 def _discover_and_register_pages(

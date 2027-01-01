@@ -34,7 +34,9 @@ from __future__ import annotations
 import importlib.util
 
 import pytest
+from fastapi.routing import iter_route_contexts
 from fastapi.testclient import TestClient
+from starlette.routing import Mount
 
 from src._core.config import settings
 
@@ -106,14 +108,21 @@ class TestMinimalInstall:
         """
         from src._apps.server.app import app
 
-        # The NiceGUI dashboard mounts under the bare ``/admin`` prefix. The
-        # admin_identity HTTP auth API (``/v1/admin/*``, ADR 049) is a plain
-        # server route present regardless of the nicegui extra, so it is
-        # excluded here — this assertion is only about the dashboard mount.
+        # ``ui.run_with`` mounts NiceGUI at the root, and its ``/admin`` pages live
+        # inside that mount, so no route path of the server shows them. The mount
+        # itself is what says the dashboard is there.
+        root_mounts = [
+            route for route in app.routes if isinstance(route, Mount) and not route.path
+        ]
+        assert not root_mounts, f"Expected no NiceGUI root mount, found: {root_mounts}"
+        # Walk the full route tree: since FastAPI 0.137 an included router is one
+        # entry in ``app.routes``. The admin_identity HTTP auth API
+        # (``/v1/admin/*``, ADR 049) is a plain server route present regardless of
+        # the nicegui extra; it does not start with ``/admin``.
         dashboard_paths = [
-            str(route.path)  # type: ignore[attr-defined]
-            for route in app.routes
-            if hasattr(route, "path") and str(route.path).startswith("/admin")  # type: ignore[attr-defined]
+            context.path
+            for context in iter_route_contexts(app.routes)
+            if context.path and context.path.startswith("/admin")
         ]
         assert not dashboard_paths, (
             f"Expected no NiceGUI /admin dashboard routes, found: {dashboard_paths}"

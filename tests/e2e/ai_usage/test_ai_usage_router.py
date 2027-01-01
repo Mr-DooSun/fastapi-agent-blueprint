@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -28,8 +30,10 @@ async def test_public_usage_api_is_disabled_by_default():
 
 
 @pytest.mark.asyncio
-async def test_enabled_usage_api_lists_summarizes_and_gets_detail(test_db):
-    app = _build_usage_api_app(test_db)
+async def test_enabled_usage_api_lists_summarizes_and_gets_detail(
+    usage_api_app: FastAPI,
+):
+    app = usage_api_app
     service = app.state.container.ai_usage_container().ai_usage_service()
     created = await service.record_usage_data(
         make_create_ai_usage_request(call_id="e2e-call")
@@ -51,8 +55,8 @@ async def test_enabled_usage_api_lists_summarizes_and_gets_detail(test_db):
 
 
 @pytest.mark.asyncio
-async def test_usage_api_returns_the_parent_call_id(test_db):
-    app = _build_usage_api_app(test_db)
+async def test_usage_api_returns_the_parent_call_id(usage_api_app: FastAPI):
+    app = usage_api_app
     service = app.state.container.ai_usage_container().ai_usage_service()
     child = await service.record_usage_data(
         make_agent_usage_record(call_id="e2e-child", parent_call_id="e2e-root")
@@ -67,6 +71,15 @@ async def test_usage_api_returns_the_parent_call_id(test_db):
     assert response.json()["data"]["parentCallId"] == "e2e-root"
 
 
+@pytest.fixture
+def usage_api_app(test_db) -> Iterator[FastAPI]:
+    app = _build_usage_api_app(test_db)
+    yield app
+    # A fixture teardown, not a shutdown handler: ASGITransport sends no lifespan
+    # events, so a handler never ran (and Starlette 1.0 removed add_event_handler).
+    reset_database_override(app)
+
+
 def _build_usage_api_app(test_db) -> FastAPI:
     app = FastAPI()
     container = create_server_container()
@@ -74,5 +87,4 @@ def _build_usage_api_app(test_db) -> FastAPI:
     override_database(app, test_db)
     create_ai_usage_container(ai_usage_container=container.ai_usage_container)  # pyright: ignore[reportArgumentType]
     app.include_router(router=ai_usage_router.router, prefix="/v1", tags=["AI Usage"])
-    app.add_event_handler("shutdown", lambda: reset_database_override(app))
     return app

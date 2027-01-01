@@ -43,7 +43,10 @@ async def test_cors_headers_on_simple_request(monkeypatch):
     async with _client() as client:
         response = await client.get("/health", headers={"Origin": "http://example.com"})
     assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "*"
+    # Starlette 1.x echoes the Origin whenever credentials are allowed, not only
+    # when a cookie is sent ("*" is not valid with credentials in a browser).
+    assert response.headers.get("access-control-allow-origin") == "http://example.com"
+    assert "Origin" in response.headers.get("vary", "")
     assert response.headers.get("access-control-allow-credentials") == "true"
 
 
