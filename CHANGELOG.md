@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   things. `app.add_event_handler` no longer exists: wrap `app.router.lifespan_context`,
   as `src/_apps/admin/bootstrap.py` now does. `app.routes` is a tree, in which an
   included router is one entry: walk it with `fastapi.routing.iter_route_contexts`. With
-  `ALLOW_ORIGINS=*` (dev only) the CORS middleware now answers with the request's
+  `ALLOW_ORIGINS=*` (allowed outside stg/prod) the CORS middleware now answers with the request's
   `Origin` instead of `*`. `FastAPI(root_path=...)` now raises a deprecation warning. The
   app still passes it: FastAPI's replacement, the server's `--root-path`, would have to be
   set in every way the app is started.
@@ -76,8 +76,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compiled: the lock now has 2.1.1, which ships 3.15 wheels.
 - Updated FastAPI (0.128.0 → 0.170.9) and Starlette (0.50.0 → 1.11.2) to fix five
   Starlette advisories. `pyproject.toml` now requires `fastapi>=0.164.0` and
-  `starlette>=1.3.1`. FastAPI brings `anyio` and `opentelemetry-api` as its own
-  dependencies; both were already in the lock.
+  `starlette>=1.3.1`. FastAPI brings `anyio`, `opentelemetry-api` and
+  `typing-inspection` as its own dependencies; all three were already in the lock.
+  FastAPI 0.170 can trace every request by itself. The server turns this off, so with
+  `OTEL_ENABLED=true` it still exports only the PydanticAI spans.
 
 ## [0.14.0] - 2026-12-28
 
