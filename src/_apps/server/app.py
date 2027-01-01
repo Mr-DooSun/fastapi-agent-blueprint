@@ -15,6 +15,12 @@ def create_app():
         # importlib.metadata cannot resolve it at runtime.
         version="0.14.0",
         root_path="/api",
+        # FastAPI 0.170 traces every request as soon as a global OpenTelemetry
+        # provider exists, and records query strings. With OTEL_ENABLED the
+        # project exports PydanticAI GenAI spans only
+        # (docs/operations/observability-otel.md), so keep FastAPI's own HTTP
+        # spans, metrics and logs off.
+        telemetry={"tracing": False, "metrics": False, "logs": False},
         docs_url=settings.docs_url,
         redoc_url=settings.redoc_url,
         openapi_url=settings.openapi_url,

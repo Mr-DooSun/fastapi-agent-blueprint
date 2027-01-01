@@ -324,6 +324,13 @@ def _selector_row(card: dict[str, str]) -> str:
 )
 def openapi_download(request: Request):
     spec = request.app.openapi()
+    # FastAPI adds the request's root path to ``servers`` in the ``/openapi.json``
+    # response only, not in ``app.openapi()``. Do the same so both serve one spec.
+    root_path = request.scope.get("root_path", "").rstrip("/")
+    if root_path and request.app.root_path_in_servers:
+        servers = spec.get("servers", [])
+        if root_path not in {server.get("url") for server in servers}:
+            spec = {**spec, "servers": [{"url": root_path}, *servers]}
     return JSONResponse(
         content=spec,
         headers={"Content-Disposition": 'attachment; filename="openapi.json"'},

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi.routing import APIRoute, APIWebSocketRoute
+from fastapi.routing import APIRoute, APIWebSocketRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 from jsonschema import Draft7Validator
 from pydantic import BaseModel
@@ -109,12 +109,14 @@ class TestMatchesTheCode:
     def test_every_streaming_route_is_a_channel(
         self, example: Example, document: dict[str, Any]
     ):
+        # ``app.routes`` is a tree since FastAPI 0.137: an included router is one
+        # entry there. ``iter_route_contexts`` yields each route with its full path.
         streaming = {
-            route.path
-            for route in example.app.routes
-            if isinstance(route, APIWebSocketRoute)
-            or isinstance(route, APIRoute)
-            and is_event_stream(route)
+            context.path
+            for context in iter_route_contexts(example.app.routes)
+            if isinstance(context.route, APIWebSocketRoute)
+            or isinstance(context.route, APIRoute)
+            and is_event_stream(context.route)
         }
         assert len(streaming) == 2
         channels = document["channels"].values()

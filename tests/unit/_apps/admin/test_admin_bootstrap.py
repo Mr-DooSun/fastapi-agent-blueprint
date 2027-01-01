@@ -1,20 +1,30 @@
+import contextlib
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.types import Lifespan
 
 from src._apps.admin import bootstrap as admin_bootstrap
 from src.admin_identity.domain.dtos.admin_identity_dto import AdminIdentityDTO
 
 
+@contextlib.asynccontextmanager
+async def _empty_lifespan(_app):
+    yield None
+
+
+class FakeRouter:
+    def __init__(self) -> None:
+        self.lifespan_context: Lifespan[Any] = _empty_lifespan
+
+
 class FakeFastAPI:
     def __init__(self) -> None:
-        self.handlers = {}
-
-    # `func`, not `handler`: protocol conformance compares parameter *names*
-    # for anything not positional-only, and Starlette calls it `func`.
-    def add_event_handler(self, event_type: str, func) -> None:
-        self.handlers[event_type] = func
+        self.router = FakeRouter()
 
 
 class FakeAdminIdentityService:
@@ -35,13 +45,7 @@ class FakeAdminIdentityService:
         )
 
 
-@pytest.mark.asyncio
-async def test_install_bootstrap_admin_seed_registers_startup_handler(monkeypatch):
-    service = FakeAdminIdentityService()
-    app = FakeFastAPI()
-    container = SimpleNamespace(
-        admin_identity_container=SimpleNamespace(admin_identity_service=lambda: service)
-    )
+def _enable_seed(monkeypatch) -> None:
     monkeypatch.setattr(
         admin_bootstrap,
         "settings",
@@ -54,8 +58,23 @@ async def test_install_bootstrap_admin_seed_registers_startup_handler(monkeypatc
         ),
     )
 
-    admin_bootstrap._install_bootstrap_admin_seed(app, container)
-    await app.handlers["startup"]()
+
+def _container_for(service: FakeAdminIdentityService) -> SimpleNamespace:
+    return SimpleNamespace(
+        admin_identity_container=SimpleNamespace(admin_identity_service=lambda: service)
+    )
+
+
+@pytest.mark.asyncio
+async def test_install_bootstrap_admin_seed_seeds_when_the_app_starts(monkeypatch):
+    service = FakeAdminIdentityService()
+    app = FakeFastAPI()
+    _enable_seed(monkeypatch)
+
+    admin_bootstrap._install_bootstrap_admin_seed(app, _container_for(service))
+    assert service.entity is None
+    async with app.router.lifespan_context(app):
+        pass
 
     assert service.entity is not None
     assert service.entity.username == "admin"
@@ -73,4 +92,22 @@ def test_install_bootstrap_admin_seed_skips_when_disabled(monkeypatch):
 
     admin_bootstrap._install_bootstrap_admin_seed(app, container)
 
-    assert app.handlers == {}
+    assert app.router.lifespan_context is _empty_lifespan
+
+
+def test_a_real_fastapi_app_seeds_at_startup_and_keeps_its_startup_handlers(
+    monkeypatch,
+):
+    """On the real class, not a double: Starlette 1.0 removed
+    ``add_event_handler`` from the application, which the double still had."""
+    service = FakeAdminIdentityService()
+    started: list[str] = []
+    app = FastAPI(on_startup=[lambda: started.append("startup")])
+    _enable_seed(monkeypatch)
+
+    admin_bootstrap._install_bootstrap_admin_seed(app, _container_for(service))
+    assert service.entity is None
+    with TestClient(app):
+        assert service.entity is not None
+        assert service.entity.username == "admin"
+    assert started == ["startup"]
